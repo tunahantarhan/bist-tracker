@@ -303,7 +303,7 @@ export default function NotificationBell() {
                 aria-label="Tümünü sil"
               >
                 <Trash2 className="h-3.5 w-3.5" />
-                {confirmClear && <span className="pr-0.5">Emin misin?</span>}
+                {confirmClear && <span className="pr-0.5">Emin misiniz?</span>}
               </button>
             </div>
           </div>
