@@ -26,7 +26,7 @@ import pickle
 import time
 import zlib
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 import numpy as np
@@ -35,7 +35,7 @@ import yfinance as yf
 from redis import asyncio as aioredis
 
 from app.core.config import settings
-from app.core.market_hours import TR_TZ, continuous_close_on, is_bist_open, last_session_close
+from app.core.market_hours import TR_TZ, continuous_close_on, is_bist_open, last_session_close, now_tr
 from app.providers.base import BaseDataProvider
 from app.providers.quotes import Quote, quote_book, to_yahoo_symbol
 from app.providers.yahoo_gateway import RateLimitedError, gateway
@@ -71,6 +71,7 @@ MAX_RECONCILE_GAP = 0.10  # ignore daily closes that differ >10% from the last b
 # (BIST price limit is 10%); a day-to-day step in that ratio beyond 30% is a scale break.
 SCALE_BREAK = math.log(1.3)
 REBUILD_AFTER_SECONDS = 3 * 24 * 3600  # periodic deep refetch picks up new split adjustments
+MISSING_SESSION_RETRY_SECONDS = 30 * 60  # daily master without the last session: retry this often
 
 
 @dataclass
@@ -138,13 +139,30 @@ def resample(df: pd.DataFrame, interval: str) -> pd.DataFrame:
 
 
 def merge_days(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
-    """Replaces every calendar day covered by `new` (deltas always start at a session open)."""
+    """Replaces every calendar day present in `new` with its bars. Days the delta lacks are
+    kept: Yahoo sometimes returns a delta without the previous session for a while (seen on
+    25.11.2026 for most daily series), and that must not erase a session we already have."""
     if new.empty:
         return old
     if old.empty:
         return new
-    cutoff = new.index.min().normalize()
-    return pd.concat([old[old.index < cutoff], new]).sort_index()
+    new_days = new.index.normalize().unique()
+    kept = old[~old.index.normalize().isin(new_days)]
+    return pd.concat([kept, new]).sort_index()
+
+
+def last_completed_session(now: datetime | None = None) -> date:
+    """Date of the newest session whose final (delayed) bars should be published by now."""
+    at = (now or now_tr()) - timedelta(seconds=AFTER_CLOSE_GRACE)
+    return last_session_close(at).date()
+
+
+def missing_session(df: pd.DataFrame, now: datetime | None = None) -> bool:
+    """True if a daily frame lacks the last completed session (a hole a later sync can fill)."""
+    if df.empty:
+        return False
+    index = df.index.tz_convert(TR_TZ).tz_localize(None) if df.index.tz else df.index
+    return pd.Timestamp(last_completed_session(now)) not in index.normalize()
 
 
 def reconcile_session_closes(intraday: pd.DataFrame, daily: pd.DataFrame | None, before: pd.Timestamp) -> pd.DataFrame:
@@ -393,7 +411,11 @@ class YFinanceProvider(BaseDataProvider):
                     await self._bootstrap(ysym, store, interval, period)
                     changed = True
                 elif interval == "1d":
-                    if is_stale(master, settings.DAILY_REFRESH_MINUTES * 60, ysym):
+                    hole = (
+                        missing_session(master.df)
+                        and time.time() - master.synced_at >= MISSING_SESSION_RETRY_SECONDS
+                    )
+                    if hole or is_stale(master, settings.DAILY_REFRESH_MINUTES * 60, ysym):
                         await self._sync_daily(ysym, store)
                         changed = True
                 elif is_stale(master, settings.INTRADAY_REFRESH_MINUTES * 60, ysym):

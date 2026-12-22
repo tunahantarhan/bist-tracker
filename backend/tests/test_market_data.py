@@ -82,6 +82,31 @@ def test_merge_days_replaces_whole_days_and_keeps_history():
     assert merged.index.is_monotonic_increasing
 
 
+def test_merge_days_keeps_a_session_the_delta_is_missing():
+    days = ("2026-11-23", "2026-11-24", "2026-11-25")
+    old = _bars("2026-11-23", 3, "1D")
+    old.index = pd.DatetimeIndex([pd.Timestamp(d, tz=TZ) for d in days])
+    new = _bars("2026-11-24", 2, "1D", base=500)
+    new.index = pd.DatetimeIndex([pd.Timestamp(d, tz=TZ) for d in ("2026-11-24", "2026-11-26")])  # 25.11 lacking
+    merged = merge_days(old, new)
+    assert [str(d.date()) for d in merged.index] == ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26"]
+    closes = {str(d.date()): c for d, c in merged["Close"].items()}
+    assert closes["2026-11-25"] == 102.0  # kept from the old frame
+    assert closes["2026-11-24"] == 500.0  # replaced by the delta
+
+
+def test_missing_session_detects_a_hole_at_the_last_completed_session():
+    from app.providers.yfinance_provider import missing_session
+    daily = _bars("2026-11-23", 2, "1D")
+    daily.index = pd.DatetimeIndex([pd.Timestamp(d, tz=TZ) for d in ("2026-11-24", "2026-11-26")])
+    in_session = datetime(2026, 11, 26, 14, 0, tzinfo=TR_TZ)
+    assert missing_session(daily, in_session)  # 25.11 closed yesterday but is not in the frame
+    full = _bars("2026-11-24", 3, "1D")
+    assert not missing_session(full, in_session)
+    # right after the close the delayed final bars are not expected yet
+    assert not missing_session(full.iloc[:2], datetime(2026, 11, 26, 18, 15, tzinfo=TR_TZ))
+
+
 def test_quote_previous_close_follows_yahoo_change_when_the_field_lags():
     from app.providers.quotes import _parse
     row = {"symbol": "XU100.IS", "regularMarketPrice": 10833.36, "regularMarketTime": 1795695292,
