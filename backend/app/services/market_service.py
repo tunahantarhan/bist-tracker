@@ -31,6 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
 from app.core.default_rules import PRIMARY_TRENDLINE_PARAMS
+from app.core.config import settings as app_settings
 from app.core.market_hours import SESSION_OPEN, market_state, now_tr, session_close_after
 from app.core.stock_catalog import STOCK_CATALOG
 from app.models.rule import Rule
@@ -99,6 +100,12 @@ CONFIRM_DEFAULTS = {
 }
 LEGACY_CONFIRM_LENGTH = 20  # rules saved with the old `confirm_ma_days` keep the step on
 CONFIRM_TIMEFRAMES = ("5m", "15m", "1h")
+
+# Market-wide breakout: when this share of the universe gives an RSI signal in the same scan, the
+# signals come from the index moving, not from the stocks. The lists are then ranked by strength
+# against BIST 100 over `RELATIVE_STRENGTH_SESSIONS` sessions instead of by score.
+INDEX_SYMBOL = "XU100"
+RELATIVE_STRENGTH_SESSIONS = 5
 
 _overview_lock = asyncio.Lock()
 _overview_memory: dict[str, Any] = {"data": None}
@@ -245,6 +252,48 @@ def _periodic_returns(daily_df: pd.DataFrame | None) -> list[dict[str, Any]]:
     ]
 
 
+def session_return(daily: pd.DataFrame | None, sessions: int = RELATIVE_STRENGTH_SESSIONS) -> float | None:
+    """Percent change of the last daily close against the close `sessions` sessions earlier."""
+    if daily is None or daily.empty:
+        return None
+    closes = daily["Close"].astype(float).dropna()
+    if len(closes) <= sessions:
+        return None
+    return _pct_change(float(closes.iloc[-1]), float(closes.iloc[-1 - sessions]))
+
+
+def market_wide_state(items: list[dict[str, Any]], index_return: float | None) -> dict[str, Any]:
+    """Share of the scanned universe with a live RSI signal; `active` above the configured ratio.
+    Also stamps each item's `rel_strength` (its return minus BIST 100's over the same sessions)."""
+    for item in items:
+        ret = item.get("ret_5d")
+        item["rel_strength"] = round(ret - index_return, 2) if ret is not None and index_return is not None else None
+    signals = sum(1 for i in items if i.get("primary_rsi_passed"))
+    ratio = signals / len(items) if items else 0.0
+    threshold = float(app_settings.MARKET_WIDE_SIGNAL_RATIO)
+    return {
+        "active": bool(items) and threshold > 0 and ratio >= threshold,
+        "rsi_signals": signals, "universe": len(items), "ratio": round(ratio, 4), "threshold": threshold,
+        "index_return": index_return, "sessions": RELATIVE_STRENGTH_SESSIONS,
+    }
+
+
+def _signal_order(market_wide: dict[str, Any] | None):
+    """Sort key of the primary filter lists: by score, or by relative strength in a market-wide move."""
+    if market_wide and market_wide.get("active"):
+        return lambda x: (x.get("rel_strength") is not None, x.get("rel_strength") or 0.0, x["score"])
+    return lambda x: x["score"]
+
+
+async def index_session_return() -> float | None:
+    try:
+        daily = await provider.fetch_historical_data(symbol=INDEX_SYMBOL, interval="1d", period=EVALUATION_PERIODS["1d"])
+    except Exception as e:
+        logger.debug("Index candles unavailable: %s", e)
+        return None
+    return session_return(daily)
+
+
 def _feed_meta(quotes: dict[str, Quote]) -> dict[str, Any]:
     times = [q.time for q in quotes.values() if q.symbol.endswith(".IS")]
     delays = [q.delay_minutes for q in quotes.values() if q.symbol.endswith(".IS")]
@@ -299,6 +348,7 @@ async def _evaluate_for_overview(
             "current_price": price["current_price"],
             "change_pct": price["change_pct"],
             "score": evaluation["total_score"],
+            "ret_5d": session_return(frames.get("1d")),
             "primary_filter_passed": evaluation["primary_filter_passed"],
             "has_primary_filter": evaluation["has_primary_filter"],
             "rules_breakdown": evaluation.get("rules_breakdown", []),
@@ -520,19 +570,23 @@ async def primary_confirmation_status(symbol: str, primary: Any | None) -> dict[
     return _confirm_payload(settings, await confirm_check(symbol, settings), arm)
 
 
-def _build_payload(items: list[dict[str, Any]], primary_tf: str, quotes: dict[str, Quote], **extra: Any) -> dict[str, Any]:
+def _build_payload(
+    items: list[dict[str, Any]], primary_tf: str, quotes: dict[str, Quote],
+    market_wide: dict[str, Any] | None = None, **extra: Any,
+) -> dict[str, Any]:
+    order = _signal_order(market_wide)
     return sanitize_for_json({
         "items": items,
         "rsi_passed": sorted(
             [i for i in items if i["has_primary_filter"] and i["primary_filter_passed"]],
-            key=lambda x: x["score"],
+            key=order,
             reverse=True,
         ),
         # RSI signal given, waiting for a 5m bar to close above the average
         "primary_waiting": sorted(
             [i for i in items if i.get("primary_confirm") and not i["primary_filter_passed"]
              and not i["primary_confirm"].get("failed_at")],
-            key=lambda x: x["score"],
+            key=order,
             reverse=True,
         ),
         # RSI fell back under the line after the signal (kept visible until the window ends)
@@ -544,6 +598,7 @@ def _build_payload(items: list[dict[str, Any]], primary_tf: str, quotes: dict[st
         "top_scored": sorted(items, key=lambda x: (x["score"], x["change_pct"]), reverse=True)[:10],
         "top_priced": sorted(items, key=lambda x: x["current_price"], reverse=True)[:10],
         "primary_filter_timeframe": primary_tf,
+        "market_wide": market_wide,
         "generated_at": time.time(),
         "status": "ready",
         **_feed_meta(quotes),
@@ -585,10 +640,11 @@ async def compute_overview(db: AsyncSession) -> dict[str, Any]:
     results = await asyncio.gather(*[_guarded(s) for s in symbols])
     items = [r for r in results if r is not None]
     await apply_primary_confirmation(items, primary)
+    market_wide = market_wide_state(items, await index_session_return())
     _scan_state["last_duration"] = round(time.time() - started, 1)
     _scan_state["partial"] = []
     return _build_payload(
-        items, primary_tf, quotes, scan_seconds=_scan_state["last_duration"], universe_size=len(symbols),
+        items, primary_tf, quotes, market_wide, scan_seconds=_scan_state["last_duration"], universe_size=len(symbols),
         primary_filter=primary_filter_info(primary),
     )
 

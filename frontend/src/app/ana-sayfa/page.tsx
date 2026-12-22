@@ -285,6 +285,7 @@ export default function DashboardPage() {
               waiting={overview?.primary_waiting ?? []}
               failed={overview?.primary_failed ?? []}
               info={overview?.primary_filter}
+              marketWide={overview?.market_wide}
               loading={loadingOverview}
               timeframe={activePrimaryFilterTf}
               selectedSymbol={selectedSymbol}

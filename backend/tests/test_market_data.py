@@ -492,6 +492,24 @@ def test_confirm_settings_default_margin_and_override():
     assert confirm_settings(rule).margin_pct == 0.0
 
 
+def test_market_wide_state_flags_mass_signals_and_ranks_by_relative_strength(monkeypatch):
+    from app.services import market_service as ms
+    monkeypatch.setattr(ms.app_settings, "MARKET_WIDE_SIGNAL_RATIO", 0.3)
+    items = [
+        {"symbol": "A", "score": 70, "ret_5d": 1.0, "primary_rsi_passed": True},
+        {"symbol": "B", "score": 40, "ret_5d": 6.0, "primary_rsi_passed": True},
+        {"symbol": "C", "score": 10, "ret_5d": None, "primary_rsi_passed": False},
+    ]
+    state = ms.market_wide_state(items, index_return=-4.0)
+    assert state["active"] and state["rsi_signals"] == 2 and state["universe"] == 3
+    assert [i["rel_strength"] for i in items] == [5.0, 10.0, None]
+    ranked = sorted(items, key=ms._signal_order(state), reverse=True)
+    assert [i["symbol"] for i in ranked] == ["B", "A", "C"]
+    calm = ms.market_wide_state(items[:1] + items[2:] * 3, index_return=-4.0)
+    assert not calm["active"]
+    assert [i["symbol"] for i in sorted(items, key=ms._signal_order(calm), reverse=True)] == ["A", "B", "C"]
+
+
 def test_signal_failure_needs_rsi_back_under_the_line_beyond_the_early_signal_gap():
     from types import SimpleNamespace
     from app.services.market_service import signal_failure

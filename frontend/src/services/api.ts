@@ -182,6 +182,19 @@ export interface PrimaryFilterInfo {
   confirm: { length: number; timeframe: string; label: string; window_sessions: number; margin_pct?: number } | null;
 }
 
+/** A scan where a large share of the universe gave an RSI signal at once (index-driven move) */
+export interface MarketWideState {
+  active: boolean;
+  rsi_signals: number;
+  universe: number;
+  ratio: number;
+  threshold: number;
+  /** BIST 100 return over `sessions` sessions, in percent */
+  index_return: number | null;
+  sessions: number;
+}
+
+
 export interface RuleBreakdownItem {
   id: number;
   name: string;
@@ -307,6 +320,8 @@ export interface StockOverviewItem {
   primary_rsi_passed?: boolean;
   primary_confirm?: PrimaryConfirm | null;
   has_primary_filter: boolean;
+  /** return over the last few sessions minus BIST 100's, in percentage points */
+  rel_strength?: number | null;
 }
 
 export interface MarketOverviewResponse {
@@ -317,6 +332,8 @@ export interface MarketOverviewResponse {
   /** RSI fell back under the trendline after the signal (listed until the window ends) */
   primary_failed?: StockOverviewItem[];
   primary_filter?: PrimaryFilterInfo | null;
+  /** set when many stocks signal at once; the lists are then ranked by `rel_strength` */
+  market_wide?: MarketWideState | null;
   top_scored: StockOverviewItem[];
   top_priced: StockOverviewItem[];
   primary_filter_timeframe?: string;

@@ -73,6 +73,7 @@ async def dispatch_alerts(db: AsyncSession, overview: dict[str, Any], rules: lis
 
     # 1) System alerts for stocks passing the primary filter
     if primary:
+        market_wide = overview.get("market_wide") or {}
         for item in overview.get("rsi_passed", []):
             confirm = item.get("primary_confirm")
             msg = (
@@ -83,6 +84,10 @@ async def dispatch_alerts(db: AsyncSession, overview: dict[str, Any], rules: lis
                    if confirm and confirm.get("confirm_close") is not None and confirm.get("confirm_average") is not None
                    else "")
                 + f". Güncel fiyat: ₺{item['current_price']:.2f}"
+                + (f". Not: piyasa geneli kırılım, aynı anda {market_wide['rsi_signals']} hisse sinyal verdi"
+                   + (f"; hisse son {market_wide['sessions']} seansta BIST 100'e göre "
+                      f"{item['rel_strength']:+.2f} puan" if item.get("rel_strength") is not None else "")
+                   if market_wide.get("active") else "")
             )
             for user_id, email in active_users:
                 try:

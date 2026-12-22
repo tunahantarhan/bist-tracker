@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { Bookmark, Clock3, Filter, Loader2, Sparkles, TrendingDown, X } from 'lucide-react';
-import type { PrimaryFilterInfo, StockOverviewItem } from '@/services/api';
+import { Activity, Bookmark, Clock3, Filter, Loader2, Sparkles, TrendingDown, X } from 'lucide-react';
+import type { MarketWideState, PrimaryFilterInfo, StockOverviewItem } from '@/services/api';
 import ScoreGauge from '@/components/ui/ScoreGauge';
 import { tfLabel } from '@/lib/timeframes';
 import { formatUnix, primaryFilterSteps } from '@/lib/primaryFilter';
@@ -124,6 +124,35 @@ export function WatchlistPanel({
 
 type PrimaryTab = 'passed' | 'waiting' | 'failed';
 
+/** Return against BIST 100 over the last sessions, shown when the lists are ranked by it. */
+function RelStrength({ value, sessions }: { value?: number | null; sessions: number }) {
+  if (value == null) return null;
+  return (
+    <span
+      title={`Son ${sessions} seansta BIST 100'e göre`}
+      className={`shrink-0 font-data text-[10px] ${value >= 0 ? 'text-emerald-400/90' : 'text-rose-400/90'}`}
+    >
+      {value >= 0 ? '+' : ''}
+      {value.toLocaleString('tr-TR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} xu
+    </span>
+  );
+}
+
+function MarketWideNote({ state }: { state: MarketWideState }) {
+  const index = state.index_return;
+  return (
+    <div className="flex gap-2 border-b border-slate-800/70 bg-sky-500/[0.06] px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-400">
+      <Activity className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sky-400" />
+      <p>
+        <strong className="font-medium text-sky-300">Piyasa geneli kırılım.</strong> {state.rsi_signals}/{state.universe} hisse aynı anda
+        RSI sinyali verdi
+        {index != null && ` (BIST 100 son ${state.sessions} seansta ${formatPct(index)})`}. Sinyaller endeksin hareketinden geliyor; liste
+        endekse göre güce göre sıralandı (<span className="font-data">xu</span>: hissenin getirisi eksi BIST 100, puan).
+      </p>
+    </div>
+  );
+}
+
 const LIST_CLASS = 'scrollbar-hide max-h-[260px] divide-y divide-slate-800/60 overflow-y-auto overflow-x-hidden lg:max-h-[340px]';
 
 export function PrimaryFilterPanel({
@@ -131,6 +160,7 @@ export function PrimaryFilterPanel({
   waiting = [],
   failed = [],
   info,
+  marketWide,
   loading,
   timeframe,
   selectedSymbol,
@@ -143,6 +173,8 @@ export function PrimaryFilterPanel({
   /** RSI fell back under the trendline after the signal */
   failed?: StockOverviewItem[];
   info?: PrimaryFilterInfo | null;
+  /** many stocks signalled at once: show a note and the relative strength the lists are ranked by */
+  marketWide?: MarketWideState | null;
   loading: boolean;
   timeframe: string;
   selectedSymbol: string | null;
@@ -166,6 +198,7 @@ export function PrimaryFilterPanel({
   // an emptied list falls back to the passed tab
   const view: PrimaryTab = tabs.some((t) => t.key === tab) ? tab : 'passed';
   const confirm = info?.confirm;
+  const wide = marketWide?.active ? marketWide : null;
 
   return (
     <Panel className={`border-amber-500/20 ${className}`}>
@@ -185,6 +218,7 @@ export function PrimaryFilterPanel({
           </div>
         ) : (
           <>
+            {wide && <MarketWideNote state={wide} />}
             {tabs.length > 1 && (
               <div role="tablist" aria-label="Ana filtre listeleri" className="flex gap-1 border-b border-slate-800/70 px-2.5 py-2">
                 {tabs.map((t) => {
@@ -225,7 +259,12 @@ export function PrimaryFilterPanel({
                       selected={selectedSymbol === item.symbol}
                       accent="amber"
                       onSelect={() => onSelect(item.symbol)}
-                      right={<ScoreGauge score={item.score} size="sm" />}
+                      right={
+                        <span className="flex shrink-0 items-center gap-2.5">
+                          {wide && <RelStrength value={item.rel_strength} sessions={wide.sessions} />}
+                          <ScoreGauge score={item.score} size="sm" />
+                        </span>
+                      }
                     />
                   ))}
                 </ul>
@@ -247,6 +286,12 @@ export function PrimaryFilterPanel({
                         {item.primary_confirm?.label ?? 'MA'} bekleniyor
                         <br />
                         <span className="text-slate-600">son {formatUnix(item.primary_confirm?.deadline)}</span>
+                        {wide && item.rel_strength != null && (
+                          <>
+                            <br />
+                            <RelStrength value={item.rel_strength} sessions={wide.sessions} />
+                          </>
+                        )}
                       </span>
                     }
                   />

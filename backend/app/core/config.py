@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     # Extra market holidays on top of core/market_hours.HOLIDAYS (bridge days announced
     # later), comma-separated ISO dates, e.g. "2027-03-12"
     MARKET_EXTRA_HOLIDAYS: str = ""
+    # Share of the universe giving an RSI signal in one scan above which the move is flagged as
+    # market-wide and the primary filter lists are ranked by strength against BIST 100 (0 = off)
+    MARKET_WIDE_SIGNAL_RATIO: float = 0.03
 
     # Yahoo Finance request budget (shared by scanner, charts and scripts in this process)
     YAHOO_MAX_RPS: float = 4.0          # token bucket refill rate
