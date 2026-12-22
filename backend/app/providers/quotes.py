@@ -71,6 +71,18 @@ def _num(value: Any) -> float | None:
     return f if f == f else None  # NaN -> None
 
 
+def previous_close(row: dict[str, Any], price: float) -> float | None:
+    """Previous session close. `regularMarketPreviousClose` can lag a session behind (seen on
+    XU100.IS: it still held the close of two sessions ago), while Yahoo's own
+    `regularMarketChange` is measured against the right close, so that wins when present."""
+    change = _num(row.get("regularMarketChange"))
+    if change is not None:
+        derived = round(price - change, 6)
+        if derived > 0:
+            return derived
+    return _num(row.get("regularMarketPreviousClose"))
+
+
 def _parse(row: dict[str, Any], fetched_at: float) -> Quote | None:
     price = _num(row.get("regularMarketPrice"))
     ts = row.get("regularMarketTime")
@@ -79,7 +91,7 @@ def _parse(row: dict[str, Any], fetched_at: float) -> Quote | None:
     return Quote(
         symbol=row["symbol"],
         price=price,
-        prev_close=_num(row.get("regularMarketPreviousClose")),
+        prev_close=previous_close(row, price),
         open=_num(row.get("regularMarketOpen")),
         high=_num(row.get("regularMarketDayHigh")),
         low=_num(row.get("regularMarketDayLow")),

@@ -82,6 +82,17 @@ def test_merge_days_replaces_whole_days_and_keeps_history():
     assert merged.index.is_monotonic_increasing
 
 
+def test_quote_previous_close_follows_yahoo_change_when_the_field_lags():
+    from app.providers.quotes import _parse
+    row = {"symbol": "XU100.IS", "regularMarketPrice": 10833.36, "regularMarketTime": 1795695292,
+           "regularMarketPreviousClose": 10965.9, "regularMarketChange": 177.62012}
+    quote = _parse(row, 0.0)
+    assert quote.prev_close == pytest.approx(10655.74, abs=0.01)
+    assert quote.change_pct == 1.67
+    row.pop("regularMarketChange")
+    assert _parse(row, 0.0).prev_close == 10965.9  # fallback
+
+
 # -- closing-auction reconciliation ------------------------------------------
 
 def test_reconcile_folds_official_close_into_last_bar_of_past_days():
