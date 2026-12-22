@@ -1,14 +1,21 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import SessionGuard from '@/components/auth/SessionGuard';
 import { BRAND } from '@/lib/brand';
 
-// latin-ext carries the Turkish letters (ğ, ş, ı, İ)
-const inter = Inter({ subsets: ["latin", "latin-ext"] });
+// Self-hosted variable fonts (no Google Fonts download at build or dev start),
+// subset to Latin + Latin Extended (Turkish letters, ₺, arrows). See fonts/*-OFL.txt.
+const inter = localFont({
+  src: "./fonts/InterVariable.woff2",
+  weight: "100 900",
+  display: "swap",
+});
 // Tabular figures for prices, scores and codes (`font-data` utility)
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin", "latin-ext"],
+const jetbrainsMono = localFont({
+  src: "./fonts/JetBrainsMonoVariable.woff2",
+  weight: "100 800",
+  display: "swap",
   variable: "--font-jetbrains-mono",
 });
 
