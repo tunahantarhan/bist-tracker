@@ -833,13 +833,17 @@ def align_to_chart(series: pd.Series, chart_index: pd.DatetimeIndex, interval: s
         return pd.Series(np.nan, index=chart_index)
     daily_chart = bool((chart_index == chart_index.normalize()).all())
     if interval == "4h" and not daily_chart:
-        labels = four_hour_labels(series.index)
+        step = series.index.to_series().diff().median()
+        labels = four_hour_labels(series.index, exact=bool(step <= pd.Timedelta(minutes=15)))
     else:
         pos = chart_index.searchsorted(series.index, side="right") - 1
         series = series[pos >= 0]
         labels = chart_index[pos[pos >= 0]]
-    per_bar = series.groupby(labels).last()
-    return per_bar.reindex(chart_index)
+    per_bar = series.groupby(labels).last().reindex(chart_index)
+    if interval == "4h" and not daily_chart:  # the closing-auction bar has no finer bars of its own
+        auction = chart_index.hour == 18
+        per_bar = per_bar.where(~auction | per_bar.notna(), per_bar.ffill(limit=1))
+    return per_bar
 
 
 def day_average_series(frames: dict[str, pd.DataFrame], timeframe: str, days: int) -> pd.Series | None:

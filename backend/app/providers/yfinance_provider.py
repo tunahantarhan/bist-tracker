@@ -35,7 +35,9 @@ import yfinance as yf
 from redis import asyncio as aioredis
 
 from app.core.config import settings
-from app.core.market_hours import TR_TZ, continuous_close_on, is_bist_open, last_session_close, now_tr
+from app.core.market_hours import (
+    CONTINUOUS_CLOSE, TR_TZ, continuous_close_on, is_bist_open, last_session_close, now_tr,
+)
 from app.providers.base import BaseDataProvider
 from app.providers.quotes import Quote, quote_book, to_yahoo_symbol
 from app.providers.yahoo_gateway import RateLimitedError, gateway
@@ -107,18 +109,85 @@ def _clean(df: pd.DataFrame | None) -> pd.DataFrame:
 
 
 # BIST 4h bars as TradingView draws them: 10:00-14:00, 14:00-18:00 and the 18:00 closing
-# auction. Yahoo's hourly bars start at :30, so the session is split at 13:30 and 17:30
-# (the 17:30 bar carries the reconciled official close). Minutes from midnight -> label.
+# auction. Minutes from midnight -> label. Yahoo's hourly bars start at :30 and cannot be cut
+# at 14:00, so hourly data can only approximate this (13:30 / 17:30). Live 4h candles use 5m
+# bars for the days that have them (`session_four_hour_bars`); hourly bars only supply the
+# older history (and the two-year backtests).
 FOUR_HOUR_SESSION_SPLITS = ((17 * 60 + 30, 18 * 60), (13 * 60 + 30, 14 * 60), (0, 10 * 60))
+FOUR_HOUR_EXACT_SPLITS = ((18 * 60, 18 * 60), (14 * 60, 14 * 60), (0, 10 * 60))
+FOUR_HOUR_FINE_INTERVAL = "5m"
 
 
-def four_hour_labels(index: pd.DatetimeIndex) -> pd.DatetimeIndex:
-    """The 4h bar (10:00 / 14:00 / 18:00) each intraday timestamp belongs to."""
+def four_hour_labels(index: pd.DatetimeIndex, exact: bool = False) -> pd.DatetimeIndex:
+    """The 4h bar (10:00 / 14:00 / 18:00) each intraday timestamp belongs to. `exact` cuts at
+    14:00 / 18:00 (5m and 15m bars), otherwise at Yahoo's hourly bar edges 13:30 / 17:30."""
+    splits = FOUR_HOUR_EXACT_SPLITS if exact else FOUR_HOUR_SESSION_SPLITS
     minutes = index.hour * 60 + index.minute
-    label = np.full(len(index), FOUR_HOUR_SESSION_SPLITS[-1][1])
-    for start, lab in reversed(FOUR_HOUR_SESSION_SPLITS[:-1]):
+    label = np.full(len(index), splits[-1][1])
+    for start, lab in reversed(splits[:-1]):
         label = np.where(minutes >= start, lab, label)
     return index.normalize() + pd.to_timedelta(label, unit="m")
+
+
+def session_four_hour_bars(
+    hourly: pd.DataFrame, fine: pd.DataFrame | None, daily: pd.DataFrame | None,
+    quote: Quote | None, today: pd.Timestamp,
+) -> pd.DataFrame:
+    """4h bars with TradingView's edges. Inputs are raw masters.
+
+    Days covered by `fine` (5m; its first, possibly partial day is left out) are cut at exactly
+    14:00, and the closing auction becomes its own 18:00 bar at the official close instead of
+    being mixed with 17:30-18:00 trading. On half days the auction belongs to the 10:00 bar.
+    Older days come from the hourly bars (13:30 / 17:30 edges). `quote` is the live price
+    (None = no overlay); `today` is the current session day, whose close is not official yet.
+    """
+    today = today.normalize()
+    fine_days = fine.index.normalize().unique()[1:] if fine is not None and not fine.empty else pd.DatetimeIndex([])
+    if len(fine_days) == 0:
+        return resample(overlay_quote(reconcile_session_closes(hourly, daily, today), "1h", quote), "4h")
+
+    old = hourly[hourly.index.normalize() < fine_days[0]]
+    old = resample(reconcile_session_closes(old, daily, today), "4h")
+
+    recent = fine[fine.index.normalize().isin(fine_days)]
+    auction_price: float | None = None  # today's auction print, once the quote carries it
+    if quote is not None:
+        qt = pd.Timestamp(quote.time, unit="s", tz="UTC").tz_convert(recent.index.tz)
+        if qt.normalize() == today and qt.time() >= continuous_close_on(qt.date()):
+            auction_price = quote.price
+        elif qt.normalize() >= today:
+            recent = overlay_quote(recent, FOUR_HOUR_FINE_INTERVAL, quote)
+    bars = recent.groupby(four_hour_labels(recent.index, exact=True)).agg(AGG).dropna(subset=["Close"])
+
+    closes = pd.Series(dtype=float)
+    if daily is not None and not daily.empty:
+        closes = daily["Close"].astype(float)
+        closes.index = closes.index.tz_convert(bars.index.tz).normalize()
+        closes = closes[~closes.index.duplicated(keep="last")]
+    auctions: dict[pd.Timestamp, list[float]] = {}
+    for day, group in bars.groupby(bars.index.normalize()):
+        last_label, last = group.index[-1], float(group["Close"].iloc[-1])
+        if day < today:
+            official = float(closes.get(day, np.nan))
+            # no (plausible) official close: a flat bar keeps the three-bars-a-day rhythm
+            price = official if abs(official - last) / last <= MAX_RECONCILE_GAP else last
+        elif auction_price is not None:
+            price = auction_price
+        else:
+            continue  # today's auction has not happened yet
+        label = day + pd.Timedelta(hours=18)
+        if continuous_close_on(day.date()) < CONTINUOUS_CLOSE or last_label == label:
+            bars.loc[last_label, "Close"] = price
+            bars.loc[last_label, "High"] = max(float(bars.loc[last_label, "High"]), price)
+            bars.loc[last_label, "Low"] = min(float(bars.loc[last_label, "Low"]), price)
+        else:
+            auctions[label] = [price, price, price, price, 0.0]
+    if auctions:
+        extra = pd.DataFrame.from_dict(auctions, orient="index", columns=OHLCV)
+        bars = pd.concat([bars[OHLCV], extra])
+    out = pd.concat([old[OHLCV], bars[OHLCV]]).sort_index() if not old.empty else bars[OHLCV].sort_index()
+    out.index.name = hourly.index.name
+    return out
 
 
 def _resample_4h_session(df: pd.DataFrame) -> pd.DataFrame:
@@ -476,18 +545,27 @@ class YFinanceProvider(BaseDataProvider):
         if min_period and PERIOD_TO_DAYS[min_period] > req_days:
             fetch_period = min_period
 
+        fine = None
+        if effective_interval == "4h":  # always, so every caller gets the same 4h bars
+            fine = await self._ensure(ysym, FOUR_HOUR_FINE_INTERVAL, MIN_BOOTSTRAP_PERIOD[FOUR_HOUR_FINE_INTERVAL])
         master = await self._ensure(ysym, yf_interval, fetch_period)
         if master is None or master.df.empty:
             return pd.DataFrame()
         df = master.df
+
+        if effective_interval == "4h":
+            daily = _stores[ysym].masters.get("1d")
+            df = session_four_hour_bars(
+                df, fine.df if fine else None, daily.df if daily else None,
+                quote_book.peek(ysym) if live else None, pd.Timestamp.now(tz=df.index.tz),
+            )
+            return self._slice_by_period(df, requested_period)
 
         if yf_interval in INTRADAY_MINUTES:
             daily = _stores[ysym].masters.get("1d")
             df = reconcile_session_closes(df, daily.df if daily else None, pd.Timestamp.now(tz=df.index.tz))
         if live:
             df = overlay_quote(df, yf_interval, quote_book.peek(ysym))
-        if effective_interval == "4h":
-            df = resample(df, "4h")
         return self._slice_by_period(df, requested_period)
 
     def _slice_by_period(self, df: pd.DataFrame, period: str) -> pd.DataFrame:

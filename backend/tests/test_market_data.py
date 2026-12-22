@@ -338,8 +338,8 @@ def test_align_to_chart_takes_the_value_at_each_bar_close():
     assert np.isnan(out.iloc[0]) and out.iloc[1] == 11.0
     four = pd.DatetimeIndex([pd.Timestamp("2026-11-10 10:00", tz=TZ), pd.Timestamp("2026-11-10 14:00", tz=TZ)])
     late = pd.Series([1.0, 2.0, 3.0], index=pd.DatetimeIndex(
-        [pd.Timestamp(f"2026-11-10 {t}", tz=TZ) for t in ("13:25", "13:30", "13:55")]))
-    assert align_to_chart(late, four, "4h").tolist() == [1.0, 3.0]  # 13:30 opens the 14:00 session bar
+        [pd.Timestamp(f"2026-11-10 {t}", tz=TZ) for t in ("13:50", "13:55", "14:00")]))
+    assert align_to_chart(late, four, "4h").tolist() == [2.0, 3.0]  # 14:00 opens the second session bar
 
 
 def test_day_average_uses_5m_bars_and_fills_older_history_from_hourly():
