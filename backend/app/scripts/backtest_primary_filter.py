@@ -99,7 +99,8 @@ async def load_universe_and_rule(overrides: dict[str, str] | None = None) -> tup
             select(UniverseStock.symbol).where(UniverseStock.is_active.is_(True)).order_by(UniverseStock.symbol)
         )).scalars().all())
         primary = (await db.execute(
-            select(Rule).where(Rule.is_primary_filter.is_(True), Rule.is_active.is_(True))
+            # also while it is switched off: the backtest must use its settings, not the 1h defaults
+            select(Rule).where(Rule.is_primary_filter.is_(True)).order_by(Rule.is_active.desc())
         )).scalars().first()
     params = dict(PRIMARY_TRENDLINE_PARAMS)
     timeframe = "1h"

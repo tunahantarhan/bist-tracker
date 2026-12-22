@@ -156,6 +156,8 @@ export interface PrimaryConfirm {
   armed_at: number | null;
   deadline: number | null;
   confirmed_at: number | null;
+  /** the window is over; the same breakout does not start a second signal (detail page only) */
+  window_ended?: boolean;
   /** price when the RSI signal came */
   rsi_price?: number | null;
   /** the bar that confirmed the signal */
@@ -193,7 +195,6 @@ export interface MarketWideState {
   index_return: number | null;
   sessions: number;
 }
-
 
 export interface RuleBreakdownItem {
   id: number;

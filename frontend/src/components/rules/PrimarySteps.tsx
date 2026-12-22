@@ -87,6 +87,10 @@ export default function PrimarySteps({ data, className = '' }: { data: MarketDat
       maState = 'waiting';
       maStatus = `Bekleniyor · son tarih ${formatUnix(confirm.deadline)}`;
       maDetail = last;
+    } else if (confirm.window_ended) {
+      maState = 'off';
+      maStatus = 'Sinyal süresi doldu; aynı kırılım ikinci kez sinyal vermez';
+      maDetail = last;
     } else {
       maState = 'failed';
       maStatus = 'RSI sinyalinden sonra kontrol edilir';

@@ -11,6 +11,7 @@ export function primaryFilterBadge(data: PrimaryState): { label: string; tone: '
   if (data.primary_filter_passed) return { label: 'Ana filtre geçti', tone: 'passed' };
   const confirm = data.primary_confirm;
   if (confirm?.failed_at) return { label: 'Sinyal bozuldu', tone: 'failed' };
+  if (confirm?.window_ended) return { label: 'Sinyal süresi doldu', tone: 'idle' };
   if (confirm && (confirm.armed_at || data.primary_rsi_passed)) {
     return { label: `RSI sağlandı · ${confirm.label} teyidi bekleniyor`, tone: 'waiting' };
   }

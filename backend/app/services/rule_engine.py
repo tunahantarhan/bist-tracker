@@ -405,6 +405,9 @@ class RuleEngine:
                     "trend_checks": meta.get("trend_checks"),
                     "break_bars_ago": meta.get("break_bars_ago"),
                     "line_at_break": meta.get("line_at_break"),
+                    "stage": meta.get("stage"),
+                    "rsi_dip": meta.get("rsi_dip"),
+                    "near_gap": meta.get("near_gap"),
                 })
             except Exception as e:
                 if is_primary:
@@ -421,7 +424,8 @@ class RuleEngine:
 
         return {
             "total_score": clamped_score,
-            "primary_filter_passed": all_primary_filters_passed if primary_filters_exist else True,
+            # without a primary filter there is nothing to pass (not "every stock passes")
+            "primary_filter_passed": primary_filters_exist and all_primary_filters_passed,
             "has_primary_filter": primary_filters_exist,
             "rules_breakdown": breakdown,
         }

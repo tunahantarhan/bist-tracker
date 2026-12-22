@@ -525,3 +525,6 @@ def test_signal_failure_needs_rsi_back_under_the_line_beyond_the_early_signal_ga
     assert signal_failure(row(current_value=54.0, target_value=17.0, break_bars_ago=5), primary) is None  # old breakout, still above
     assert signal_failure(row(is_met=True, current_value=20.0, target_value=30.0), primary) is None
     assert signal_failure(row(current_value=21.0, target_value=30.0), None) is None
+    # MASFN 27.11: the stock rallied (RSI 26 -> 47) and the redrawn line jumped to 53: not a failure
+    assert signal_failure(row(current_value=47.35, target_value=53.0), primary, signal_rsi=26.47) is None
+    assert signal_failure(row(current_value=21.81, target_value=30.17), primary, signal_rsi=29.0) is not None

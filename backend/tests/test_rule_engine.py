@@ -38,7 +38,7 @@ def test_score_is_the_weighted_sum_of_met_rules():
     assert result["total_score"] == 19.75
     assert [r["earned_score"] for r in result["rules_breakdown"]] == [12.5, 0.0, 7.25]
     assert [r["is_met"] for r in result["rules_breakdown"]] == [True, False, True]
-    assert result["has_primary_filter"] is False and result["primary_filter_passed"] is True
+    assert result["has_primary_filter"] is False and result["primary_filter_passed"] is False
 
 
 def test_score_is_clamped_to_100():

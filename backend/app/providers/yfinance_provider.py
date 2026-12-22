@@ -36,7 +36,7 @@ from redis import asyncio as aioredis
 
 from app.core.config import settings
 from app.core.market_hours import (
-    CONTINUOUS_CLOSE, TR_TZ, continuous_close_on, is_bist_open, last_session_close, now_tr,
+    CONTINUOUS_CLOSE, TR_TZ, continuous_close_on, is_bist_open, last_session_close, now_tr, session_close_on,
 )
 from app.providers.base import BaseDataProvider
 from app.providers.quotes import Quote, quote_book, to_yahoo_symbol
@@ -73,6 +73,7 @@ MAX_RECONCILE_GAP = 0.10  # ignore daily closes that differ >10% from the last b
 # (BIST price limit is 10%); a day-to-day step in that ratio beyond 30% is a scale break.
 SCALE_BREAK = math.log(1.3)
 REBUILD_AFTER_SECONDS = 3 * 24 * 3600  # periodic deep refetch picks up new split adjustments
+SIGNAL_MAX_SYNC_AGE_CYCLES = 3  # candles older than this many refresh cycles cannot start a signal
 MISSING_SESSION_RETRY_SECONDS = 30 * 60  # daily master without the last session: retry this often
 
 
@@ -374,6 +375,20 @@ def is_stale(master: Master, ttl_seconds: float, symbol: str, now: float | None 
     return master.synced_at < settled <= now and age >= 120
 
 
+def sync_is_current(synced_at: float, now: datetime | None = None) -> bool:
+    """Open: synced within a few refresh cycles. Closed: synced after the final bars arrived."""
+    at = now or now_tr()
+    if is_bist_open(at):
+        return at.timestamp() - synced_at <= SIGNAL_MAX_SYNC_AGE_CYCLES * settings.INTRADAY_REFRESH_MINUTES * 60
+    return synced_at >= last_session_close(at).timestamp() + AFTER_CLOSE_GRACE
+
+
+def bar_is_final(bar: pd.Timestamp, synced_at: float) -> bool:
+    day = bar.tz_convert(TR_TZ).date() if bar.tzinfo else bar.date()
+    settled = datetime.combine(day, session_close_on(day), TR_TZ).timestamp() + AFTER_CLOSE_GRACE
+    return synced_at >= settled
+
+
 # ---------------------------------------------------------------------------
 # Provider
 # ---------------------------------------------------------------------------
@@ -521,6 +536,31 @@ class YFinanceProvider(BaseDataProvider):
         if not store:
             return ()
         return tuple(sorted((iv, m.synced_at) for iv, m in store.masters.items()))
+
+    def is_current(self, symbol: str, timeframe: str, now: datetime | None = None) -> bool:
+        """Whether the candles behind `timeframe` are recent enough to start a signal from.
+
+        After a failed sync (machine just woke up, rate limit) the last known candles are still
+        served for display, with the live quote put on top. The bars in between are missing, so
+        a breakout seen on such a frame may not exist."""
+        store = _stores.get(to_yahoo_symbol(symbol))
+        if store is None:
+            return False
+        if timeframe == "1d":
+            master = store.masters.get("1d")
+            return master is not None and not missing_session(master.df, now)
+        needed = ("1h", FOUR_HOUR_FINE_INTERVAL) if timeframe == "4h" else (timeframe,)
+        masters = [store.masters.get(iv) for iv in needed]
+        if any(m is None for m in masters):
+            return False
+        return sync_is_current(min(m.synced_at for m in masters), now)
+
+    def last_bar_is_final(self, symbol: str, interval: str, last_bar: pd.Timestamp) -> bool:
+        """The newest bar of a raw frame was still forming when it was fetched, unless that
+        sync happened after the session's delayed final bars were published."""
+        store = _stores.get(to_yahoo_symbol(symbol))
+        master = store.masters.get(interval) if store else None
+        return master is not None and bar_is_final(last_bar, master.synced_at)
 
     # -- public API ------------------------------------------------------------
 
