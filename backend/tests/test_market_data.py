@@ -439,11 +439,11 @@ def test_closed_bar_check_ignores_the_forming_bar_while_the_market_is_open():
     from app.services.market_service import closed_bar_check
     df = _bars("2026-11-24 10:00", 6, "5min")
     df["Close"] = [10.0, 10.0, 10.0, 10.0, 9.9, 10.5]  # last bar: live tick over the line
-    live = closed_bar_check(df, 3, market_open=True)
+    live = closed_bar_check(df, 3, last_forming=True)
     assert live["above"] is False and live["close"] == 9.9 and live["bar"].startswith("2026-11-24T10:20")
-    closed = closed_bar_check(df, 3, market_open=False)  # after the session every bar is final
+    closed = closed_bar_check(df, 3, last_forming=False)  # after the session every bar is final
     assert closed["above"] is True and closed["close"] == 10.5
-    assert closed_bar_check(df.iloc[:2], 3, market_open=False) is None  # average not formed yet
+    assert closed_bar_check(df.iloc[:2], 3, last_forming=False) is None  # average not formed yet
 
 
 def test_closed_bar_check_catches_a_bar_above_the_line_missed_between_scans():
@@ -451,11 +451,45 @@ def test_closed_bar_check_catches_a_bar_above_the_line_missed_between_scans():
     df = _bars("2026-11-24 10:00", 7, "5min")
     df["Close"] = [10.0, 10.0, 10.0, 10.0, 10.6, 9.8, 9.7]  # 10:20 closed above, then fell back
     seen = df.index[3].isoformat()  # previous scan saw up to 10:15
-    check = closed_bar_check(df, 3, market_open=False, since=seen)
+    check = closed_bar_check(df, 3, last_forming=False, since=seen)
     assert check["above"] is False  # latest bar is below the line
     assert check["first_above"]["bar"].startswith("2026-11-24T10:20") and check["first_above"]["close"] == 10.6
-    assert "first_above" not in closed_bar_check(df, 3, market_open=False, since=df.index[4].isoformat())
-    assert "first_above" not in closed_bar_check(df, 3, market_open=False)  # first scan: latest bar only
+    assert "first_above" not in closed_bar_check(df, 3, last_forming=False, since=df.index[4].isoformat())
+    assert "first_above" not in closed_bar_check(df, 3, last_forming=False)  # first scan: latest bar only
+
+
+def test_closed_bar_check_needs_the_margin_over_the_average():
+    from app.services.market_service import closed_bar_check
+    df = _bars("2026-11-24 10:00", 6, "5min")
+    df["Close"] = [10.0, 10.0, 10.0, 10.0, 10.0, 10.01]  # MA(3) = 10.0033: one tick over the line
+    assert closed_bar_check(df, 3, last_forming=False)["above"] is True
+    tight = closed_bar_check(df, 3, last_forming=False, margin_pct=0.2)
+    assert tight["above"] is False and tight["threshold"] == pytest.approx(10.0233, abs=1e-4)
+    df["Close"] = [10.0, 10.0, 10.0, 10.0, 10.0, 10.1]
+    assert closed_bar_check(df, 3, last_forming=False, margin_pct=0.2)["above"] is True
+
+
+def test_closed_bar_check_ignores_the_opening_auction_bar():
+    from app.services.market_service import closed_bar_check
+    df = _bars("2026-11-25 17:30", 5, "5min")
+    df["Close"] = [10.0, 10.0, 10.0, 10.0, 10.0]
+    gap = _bars("2026-11-26 09:55", 2, "5min")
+    gap["Close"] = [10.8, 9.9]  # gap-up auction print, then the first continuous bar falls back
+    df = pd.concat([df, gap])
+    seen = df.index[4].isoformat()  # previous scan saw yesterday's last bar
+    check = closed_bar_check(df, 3, last_forming=False, since=seen)
+    assert "first_above" not in check
+    auction = closed_bar_check(df.iloc[:6], 3, last_forming=False)
+    assert auction["auction"] is True and auction["above"] is False
+
+
+def test_confirm_settings_default_margin_and_override():
+    from types import SimpleNamespace
+    from app.services.market_service import confirm_settings
+    rule = SimpleNamespace(indicator_2_params={"confirm_ma_length": 20})
+    assert confirm_settings(rule).margin_pct == 0.2
+    rule.indicator_2_params["confirm_ma_margin_pct"] = 0
+    assert confirm_settings(rule).margin_pct == 0.0
 
 
 def test_signal_failure_needs_rsi_back_under_the_line_beyond_the_early_signal_gap():

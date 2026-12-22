@@ -70,7 +70,10 @@ export default function PrimarySteps({ data, className = '' }: { data: MarketDat
   if (confirm) {
     const last =
       confirm.last_close != null && confirm.average != null
-        ? `Son kapanan mum (${formatBarTime(confirm.last_bar)}): ${price(confirm.last_close)} · ${confirm.label} ${price(confirm.average)}`
+        ? `Son kapanan mum (${formatBarTime(confirm.last_bar)}): ${price(confirm.last_close)} · ${confirm.label} ${price(confirm.average)}` +
+          (confirm.margin_pct && confirm.threshold != null
+            ? ` · eşik (+%${confirm.margin_pct.toLocaleString('tr-TR')}) ${price(confirm.threshold)}`
+            : '')
         : undefined;
     if (failed) {
       maState = 'off';

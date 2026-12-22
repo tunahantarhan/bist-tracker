@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import AsyncSessionLocal
 from app.core.default_rules import PRIMARY_TRENDLINE_PARAMS
-from app.core.market_hours import market_state, now_tr, session_close_after
+from app.core.market_hours import SESSION_OPEN, market_state, now_tr, session_close_after
 from app.core.stock_catalog import STOCK_CATALOG
 from app.models.rule import Rule
 from app.models.universe import UniverseStock
@@ -84,6 +84,7 @@ DAY_AVERAGE_INDICATOR = "SMA_DAYS"
 DAY_AVERAGE_COLOR = "#eab308"
 CONFIRM_COLOR = "#f97316"  # the primary filter's second-step average
 TF_LABELS = {"5m": "5dk", "15m": "15dk", "1h": "1s"}
+TR_TZ_NAME = "Europe/Istanbul"
 TF_CHART_LABELS = {"5m": "5dk", "15m": "15dk", "1h": "1S", "4h": "4S", "1d": "1G"}
 LINE_COLORS = ["#3b82f6", "#f59e0b", "#a855f7", "#06b6d4", "#ec4899", "#84cc16", "#14b8a6", "#f43f5e"]
 
@@ -91,7 +92,11 @@ LINE_COLORS = ["#3b82f6", "#f59e0b", "#a855f7", "#06b6d4", "#ec4899", "#84cc16",
 # signal once price is above the N-bar moving average of 5m bars (the consultant's "20'lik
 # ortalama" on the 5m chart) within the waiting window.
 ARMED_STATE_KEY = "primary_armed_v3"  # v1: 20-day average, v2: live price instead of closed bars
-CONFIRM_DEFAULTS = {"confirm_ma_length": 0, "confirm_ma_timeframe": "5m", "confirm_window_sessions": 1}
+# The bar has to close `confirm_ma_margin_pct` percent over the average (a one-tick cross does not
+# count), and bars before the continuous session (the 09:55 opening-auction print) never confirm.
+CONFIRM_DEFAULTS = {
+    "confirm_ma_length": 0, "confirm_ma_timeframe": "5m", "confirm_window_sessions": 1, "confirm_ma_margin_pct": 0.2,
+}
 LEGACY_CONFIRM_LENGTH = 20  # rules saved with the old `confirm_ma_days` keep the step on
 CONFIRM_TIMEFRAMES = ("5m", "15m", "1h")
 
@@ -310,6 +315,7 @@ class ConfirmSettings:
     length: int = 0
     timeframe: str = "5m"
     window: int = 1
+    margin_pct: float = 0.0
 
     @property
     def enabled(self) -> bool:
@@ -328,11 +334,13 @@ def confirm_settings(primary: Any | None) -> ConfirmSettings:
             length = LEGACY_CONFIRM_LENGTH
         timeframe = str(params["confirm_ma_timeframe"] or "5m")
         window = int(float(params["confirm_window_sessions"] or 0))
+        margin = params["confirm_ma_margin_pct"]
+        margin = float(CONFIRM_DEFAULTS["confirm_ma_margin_pct"] if margin is None or margin == "" else margin)
     except (TypeError, ValueError):
         return ConfirmSettings()
     if timeframe not in CONFIRM_TIMEFRAMES:
         timeframe = "5m"
-    return ConfirmSettings(max(0, length), timeframe, max(0, window))
+    return ConfirmSettings(max(0, length), timeframe, max(0, window), min(max(0.0, margin), 5.0))
 
 
 def confirm_average_series(df: pd.DataFrame | None, length: int) -> pd.Series | None:
@@ -342,31 +350,41 @@ def confirm_average_series(df: pd.DataFrame | None, length: int) -> pd.Series | 
 
 
 def closed_bar_check(
-    df: pd.DataFrame | None, length: int, market_open: bool, since: str | None = None
+    df: pd.DataFrame | None, length: int, last_forming: bool, since: str | None = None, margin_pct: float = 0.0
 ) -> dict[str, Any] | None:
-    """Close and average of the last *closed* bar. While the market is open the last bar is
-    still forming (the live quote is overlaid on it), so a price that only ticks a kuruş over
-    the line does not count: the bar has to close above its average.
+    """Close and average of the last *closed* bar. `last_forming` drops the newest bar, which is
+    still forming while the market is open (the live quote is overlaid on it). A price that only
+    ticks a kuruş over the line does not count: the bar has to close `margin_pct` percent above
+    its average (`threshold`). Bars before the continuous session (the opening-auction print at
+    09:55) never confirm: a gap-up open would otherwise confirm every armed stock at once.
 
     With `since` (the last bar a previous scan saw), `first_above` is the earliest closed bar
-    after it that closed above the average, so a bar missed between scans (machine asleep,
+    after it that closed above the threshold, so a bar missed between scans (machine asleep,
     scan skipped) still confirms the signal on the next scan."""
     ma = confirm_average_series(df, length)
     if ma is None:
         return None
     closes = df["Close"].astype(float)
-    if market_open and len(closes) > 1:
+    if last_forming and len(closes) > 1:
         closes, ma = closes.iloc[:-1], ma.iloc[:-1]
     valid = ma.notna() & closes.notna()
     if not valid.any():
         return None
+    threshold = ma * (1 + margin_pct / 100)
+    local = closes.index.tz_convert(TR_TZ_NAME) if closes.index.tz else closes.index
+    continuous = pd.Series([t.time() >= SESSION_OPEN for t in local], index=closes.index)
+    above = (closes > threshold) & continuous
+
     def bar(ts: Any) -> dict[str, Any]:
-        close, average = float(closes.loc[ts]), float(ma.loc[ts])
-        return {"bar": pd.Timestamp(ts).isoformat(), "close": round(close, 4), "average": round(average, 4), "above": close > average}
+        return {
+            "bar": pd.Timestamp(ts).isoformat(), "close": round(float(closes.loc[ts]), 4),
+            "average": round(float(ma.loc[ts]), 4), "threshold": round(float(threshold.loc[ts]), 4),
+            "above": bool(above.loc[ts]), "auction": not bool(continuous.loc[ts]),
+        }
 
     result = bar(valid[valid].index[-1])
     if since:
-        hits = valid & (closes > ma) & (closes.index > pd.Timestamp(since))
+        hits = valid & above & (closes.index > pd.Timestamp(since))
         if hits.any():
             result["first_above"] = bar(hits[hits].index[0])
     return result
@@ -381,7 +399,7 @@ async def confirm_check(symbol: str, settings: ConfirmSettings, since: str | Non
     except Exception as e:
         logger.debug("MA confirmation frame %s/%s unavailable: %s", symbol, settings.timeframe, e)
         return None
-    return closed_bar_check(df, settings.length, market_state() != "closed", since)
+    return closed_bar_check(df, settings.length, market_state() != "closed", since, settings.margin_pct)
 
 
 def _confirm_payload(settings: ConfirmSettings, check: dict[str, Any] | None, arm: dict[str, Any] | None) -> dict[str, Any]:
@@ -391,8 +409,8 @@ def _confirm_payload(settings: ConfirmSettings, check: dict[str, Any] | None, ar
     arm = arm or {}
     return {
         "length": settings.length, "timeframe": settings.timeframe, "label": settings.label,
-        "window_sessions": settings.window,
-        "average": check.get("average"),
+        "window_sessions": settings.window, "margin_pct": settings.margin_pct,
+        "average": check.get("average"), "threshold": check.get("threshold"),
         "last_close": check.get("close"), "last_bar": check.get("bar"), "above": check.get("above"),
         "armed_at": arm.get("armed_at"), "deadline": arm.get("deadline"), "rsi_price": arm.get("rsi_price"),
         "confirmed_at": arm.get("confirmed_at"), "confirm_bar": arm.get("confirm_bar"),
@@ -432,7 +450,7 @@ def primary_filter_info(primary: Any | None) -> dict[str, Any] | None:
         "confirm_bars": p["confirm_bars"], "max_bars_since_break": p["max_bars_since_break"],
         "near_gap": p["near_gap"],
         "confirm": {"length": confirm.length, "timeframe": confirm.timeframe, "label": confirm.label,
-                    "window_sessions": confirm.window} if confirm.enabled else None,
+                    "window_sessions": confirm.window, "margin_pct": confirm.margin_pct} if confirm.enabled else None,
     }
 
 

@@ -103,7 +103,11 @@ export function PrimaryFilterCard({ rule, onEdit, onToggle }: { rule: Rule; onEd
   ];
   // second step: a closed 5m bar above MA(N); rules saved with the old 20-day field count as MA(20)
   const maLength = Number(p.confirm_ma_length) || (Number(p.confirm_ma_days) > 0 ? 20 : 0);
-  const secondStep = maLength > 0 ? `5dk MA(${maLength}) üstünde kapanış · ${confirmWindowText(Number(p.confirm_window_sessions ?? 1))}` : 'Kapalı';
+  const margin = p.confirm_ma_margin_pct ?? 0.2; // backend default (market_service.CONFIRM_DEFAULTS)
+  const secondStep =
+    maLength > 0
+      ? `5dk MA(${maLength}) ${margin > 0 ? `+%${margin.toLocaleString('tr-TR')} ` : ''}üstünde kapanış · ${confirmWindowText(Number(p.confirm_window_sessions ?? 1))}`
+      : 'Kapalı';
 
   return (
     <Panel className="relative border-amber-500/25">

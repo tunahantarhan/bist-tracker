@@ -168,7 +168,7 @@ const getTargetTypeLabel = (val: string) =>
 
 // Optional primary-filter parameters edited as plain number fields (empty = default)
 const TREND_EXTRA_KEYS = [
-  'min_slope', 'near_gap', 'max_rsi_dip', 'confirm_ma_length', 'confirm_window_sessions',
+  'min_slope', 'near_gap', 'max_rsi_dip', 'confirm_ma_length', 'confirm_window_sessions', 'confirm_ma_margin_pct',
 ] as const;
 type TrendExtraKey = (typeof TREND_EXTRA_KEYS)[number];
 const EMPTY_TREND_EXTRA = Object.fromEntries(TREND_EXTRA_KEYS.map((k) => [k, ''])) as Record<TrendExtraKey, string>;
@@ -619,6 +619,13 @@ export default function CreateRuleDialog({
                     value={trendExtra.confirm_window_sessions}
                     onChange={(v) => setExtra('confirm_window_sessions', v)}
                     placeholder="1"
+                  />
+                  <TrendExtraField
+                    label="Marj (%)"
+                    title="Mum, ortalamanın en az bu yüzde kadar üstünde kapanmalı; tek kademelik geçiş sayılmaz (0 = marj yok). Açılış seansı mumu (09:55) hiçbir zaman teyit sayılmaz"
+                    value={trendExtra.confirm_ma_margin_pct}
+                    onChange={(v) => setExtra('confirm_ma_margin_pct', v)}
+                    placeholder="0,2"
                   />
                 </div>
               </div>

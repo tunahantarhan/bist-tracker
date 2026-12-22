@@ -73,9 +73,11 @@ export function primaryFilterSteps(info: PrimaryFilterInfo | null | undefined, t
     (nearGap > 0 ? ` ya da çizgiye ${num(nearGap)} puandan az kalmış ve yükseliyorsa` : '') +
     ' 1. adım tamamlanır.';
   const confirm = info?.confirm;
+  const margin = confirm?.margin_pct ?? 0;
   const ma = confirm
     ? `RSI sinyalinden sonra ${confirmWindowText(confirm.window_sessions)} bir 5 dakikalık mum, ${confirm.length} mumluk hareketli ` +
-      `ortalamanın (${confirm.label}) üstünde kapanmalı. Anlık fiyatın çizgiye değmesi yetmez; mumun kapanışı sayılır.`
+      `ortalamanın (${confirm.label}) ${margin > 0 ? `en az %${num(margin)} ` : ''}üstünde kapanmalı. Anlık fiyatın çizgiye değmesi ` +
+      'yetmez; mumun kapanışı sayılır. Açılış seansının mumu (09:55) teyit sayılmaz.'
     : null;
   return { rsi, ma };
 }

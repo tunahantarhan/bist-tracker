@@ -148,6 +148,9 @@ export interface PrimaryConfirm {
   average: number | null;
   last_close?: number | null;
   last_bar?: string | null;
+  /** the bar has to close this far above the average: average × (1 + margin_pct / 100) */
+  margin_pct?: number;
+  threshold?: number | null;
   above?: boolean | null;
   /** Unix seconds: RSI signal (stock armed), end of the waiting window, confirmation */
   armed_at: number | null;
@@ -176,7 +179,7 @@ export interface PrimaryFilterInfo {
   confirm_bars: number;
   max_bars_since_break: number;
   near_gap: number;
-  confirm: { length: number; timeframe: string; label: string; window_sessions: number } | null;
+  confirm: { length: number; timeframe: string; label: string; window_sessions: number; margin_pct?: number } | null;
 }
 
 export interface RuleBreakdownItem {
