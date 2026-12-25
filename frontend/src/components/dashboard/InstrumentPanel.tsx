@@ -8,9 +8,9 @@ import BreakoutIllustration from '@/components/auth/BreakoutIllustration';
 import type { MarketData } from '@/services/api';
 import { useValueFlash } from '@/hooks/useValueFlash';
 import { tfLabel } from '@/lib/timeframes';
-import { Eyebrow, Panel, formatPct, formatPrice } from './Panel';
+import { Eyebrow, Heading, Panel, formatPct, formatPrice } from './Panel';
 import PriceStamp from '@/components/ui/PriceStamp';
-import { PRIMARY_BADGE_TONES, primaryFilterBadge } from '@/lib/primaryFilter';
+import { PRIMARY_BADGE_TONES, primaryFilterBadge, signalMarkers, signalPriceLines } from '@/lib/primaryFilter';
 import PrimarySteps from '@/components/rules/PrimarySteps';
 
 export const CHART_INTERVALS = [
@@ -122,7 +122,7 @@ function RulesStrip({ data, onOpen }: { data: MarketData; onOpen: () => void }) 
     <div className="border-t border-slate-800/80 px-4 py-4 sm:px-5">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
-          <Eyebrow className="text-slate-400">Kural karnesi</Eyebrow>
+          <Heading>Kural Karnesi</Heading>
           <span className="font-data text-[11px] text-slate-500">
             {met}/{rules.length} kural sağlandı
           </span>
@@ -252,7 +252,7 @@ export default function InstrumentPanel({
             <span className="text-slate-400">{name || symbol}</span>
             {data?.has_primary_filter && (
               <span
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-data text-[10px] uppercase tracking-wider ${
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-data text-[10px] uppercase tracking-[0.16em] ${
                   PRIMARY_BADGE_TONES[primaryFilterBadge(data).tone]
                 }`}
               >
@@ -325,6 +325,8 @@ export default function InstrumentPanel({
             candles={data!.candles}
             indicators={data!.indicators}
             rsiPane={data!.rsi_pane}
+            priceLines={signalPriceLines(data!.primary_confirm)}
+            markers={signalMarkers(data!.primary_confirm, data!.rsi_pane)}
             height={CHART_HEIGHT}
           />
         ) : (

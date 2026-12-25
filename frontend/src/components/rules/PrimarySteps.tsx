@@ -55,11 +55,11 @@ export default function PrimarySteps({ data, className = '' }: { data: MarketDat
     rsiState = 'done';
     rsiStatus = 'Sinyal geldi';
   }
-  if (armed) rsiDetail = `Sinyal: ${formatUnix(confirm!.armed_at)}${confirm!.rsi_price != null ? ` · ${price(confirm!.rsi_price)}` : ''}`;
+  if (armed) rsiDetail = `Sinyal: ${formatUnix(confirm!.signal_at ?? confirm!.armed_at)}${confirm!.rsi_price != null ? ` · ${price(confirm!.rsi_price)}` : ''}`;
   const failed = !!confirm?.failed_at;
   if (failed) {
     rsiState = 'failed';
-    rsiStatus = `Kırılım bozuldu · ${formatUnix(confirm!.failed_at)}`;
+    rsiStatus = `${confirm!.fail_reason === 'price' ? 'Sinyal' : 'Kırılım'} bozuldu · ${formatUnix(confirm!.failed_at)}`;
     rsiDetail = `${failureText(confirm)}. ${rsiDetail ?? ''}`.trim();
   }
 

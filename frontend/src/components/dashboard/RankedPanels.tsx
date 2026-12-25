@@ -79,7 +79,7 @@ export function TopScoredPanel({
 
   return (
     <Panel>
-      <PanelHeader icon={Trophy} title="En yüksek skor" subtitle="Evrendeki ilk 10 hisse" accent="emerald" />
+      <PanelHeader icon={Trophy} title="En Yüksek Skor" subtitle="Evrendeki ilk 10 hisse" accent="emerald" />
       {loading ? (
         <SkeletonRows />
       ) : items.length === 0 ? (
@@ -161,7 +161,7 @@ export function MoversPanel({
     <Panel>
       <PanelHeader
         icon={Activity}
-        title="Günün hareketlileri"
+        title="Günün Hareketlileri"
         subtitle="Taranan evrende günlük değişim"
         accent="blue"
         right={

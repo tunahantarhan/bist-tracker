@@ -22,7 +22,7 @@ export default function RuleRow({ rule }: { rule: RuleBreakdownItem }) {
             <p className={`text-sm ${rule.is_met ? 'text-slate-100' : 'text-slate-400'}`}>
               {rule.name}
               {rule.is_primary_filter && (
-                <span className="ml-2 rounded bg-blue-500/15 px-1.5 py-0.5 align-middle font-data text-[9px] uppercase tracking-wider text-blue-300">
+                <span className="ml-2 rounded bg-blue-500/15 px-1.5 py-0.5 align-middle font-data text-[10px] uppercase tracking-[0.16em] text-blue-300">
                   ana filtre
                 </span>
               )}

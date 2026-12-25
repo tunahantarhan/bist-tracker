@@ -20,6 +20,7 @@ import MarketPulse from '@/components/dashboard/MarketPulse';
 import { PrimaryFilterPanel, WatchlistPanel } from '@/components/dashboard/SymbolLists';
 import InstrumentPanel, { type ChartConfig } from '@/components/dashboard/InstrumentPanel';
 import { MoversPanel, TopScoredPanel } from '@/components/dashboard/RankedPanels';
+import SignalFeed from '@/components/dashboard/SignalFeed';
 import RuleDrawer from '@/components/dashboard/RuleDrawer';
 import AppFooter from '@/components/dashboard/AppFooter';
 import { getAccessToken } from '@/lib/auth';
@@ -313,6 +314,15 @@ export default function DashboardPage() {
                 onSelect={handleSelectStockWithScroll}
               />
             </div>
+
+            <SignalFeed
+              events={overview?.signal_events ?? []}
+              items={itemsBySymbol}
+              confirmLabel={overview?.primary_filter?.confirm?.label}
+              loading={loadingOverview}
+              selectedSymbol={selectedSymbol}
+              onSelect={handleSelectStockWithScroll}
+            />
 
             <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
               <TopScoredPanel items={topScoredList} loading={loadingOverview} selectedSymbol={selectedSymbol} onSelect={handleSelectStockWithScroll} />

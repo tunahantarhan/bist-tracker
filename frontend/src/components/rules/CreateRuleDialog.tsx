@@ -169,6 +169,7 @@ const getTargetTypeLabel = (val: string) =>
 // Optional primary-filter parameters edited as plain number fields (empty = default)
 const TREND_EXTRA_KEYS = [
   'min_slope', 'near_gap', 'max_rsi_dip', 'confirm_ma_length', 'confirm_window_sessions', 'confirm_ma_margin_pct',
+  'fail_drop_pct',
 ] as const;
 type TrendExtraKey = (typeof TREND_EXTRA_KEYS)[number];
 const EMPTY_TREND_EXTRA = Object.fromEntries(TREND_EXTRA_KEYS.map((k) => [k, ''])) as Record<TrendExtraKey, string>;
@@ -439,7 +440,7 @@ export default function CreateRuleDialog({
       )}
       <DialogContent className="border border-slate-700/80 bg-[#12161f] text-slate-100 sm:max-w-xl shadow-2xl max-h-[92vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle className="text-lg font-semibold text-slate-100 flex items-center space-x-2">
+          <DialogTitle className="font-data text-base font-semibold text-slate-100 flex items-center space-x-2">
             {isEditingPrimary ? (
               <>
                 <Flame className="h-5 w-5 text-amber-400" />
@@ -626,6 +627,13 @@ export default function CreateRuleDialog({
                     value={trendExtra.confirm_ma_margin_pct}
                     onChange={(v) => setExtra('confirm_ma_margin_pct', v)}
                     placeholder="0,2"
+                  />
+                  <TrendExtraField
+                    label="Bozulma (%)"
+                    title="Fiyat, sinyal fiyatının bu yüzde kadar altına inerse sinyal bozulmuş sayılır ve hisse listeden çıkar (0 = kapalı). RSI'ın çizginin altına dönmesi ayrıca bozulma sayılır"
+                    value={trendExtra.fail_drop_pct}
+                    onChange={(v) => setExtra('fail_drop_pct', v)}
+                    placeholder="5"
                   />
                 </div>
               </div>

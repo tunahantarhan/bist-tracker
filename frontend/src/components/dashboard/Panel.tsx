@@ -19,6 +19,11 @@ export function Eyebrow({ children, className = '' }: { children: React.ReactNod
   return <span className={`font-data text-[11px] uppercase tracking-[0.16em] ${className}`}>{children}</span>;
 }
 
+/** Section title: mono, written as is (title case), not letter-spaced caps. */
+export function Heading({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <h2 className={`font-data text-[13px] font-semibold text-slate-100 ${className}`}>{children}</h2>;
+}
+
 export function PanelHeader({
   icon: Icon,
   title,
@@ -48,7 +53,7 @@ export function PanelHeader({
           </span>
         )}
         <div className="min-w-0 text-left">
-          <Eyebrow className="text-slate-300">{title}</Eyebrow>
+          <Heading>{title}</Heading>
           {subtitle && (
             <p className="mt-0.5 truncate text-[11px] text-slate-500" title={typeof subtitle === 'string' ? subtitle : undefined}>
               {subtitle}

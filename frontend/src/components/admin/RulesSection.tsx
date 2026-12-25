@@ -7,7 +7,7 @@ import type { MarketData } from '@/services/api';
 import ChartWrapper from '@/components/charts/ChartWrapper';
 import ScoreGauge from '@/components/ui/ScoreGauge';
 import { CHART_INTERVALS, CHART_PERIODS, Segmented } from '@/components/dashboard/InstrumentPanel';
-import { Eyebrow, Panel, PanelHeader } from '@/components/dashboard/Panel';
+import { Eyebrow, Heading, Panel, PanelHeader } from '@/components/dashboard/Panel';
 import { tfLabel } from '@/lib/timeframes';
 import { ruleFormula } from './ruleFormat';
 import { useFeedback } from '@/components/ui/feedback';
@@ -103,10 +103,12 @@ export function PrimaryFilterCard({ rule, onEdit, onToggle }: { rule: Rule; onEd
   ];
   // second step: a closed 5m bar above MA(N); rules saved with the old 20-day field count as MA(20)
   const maLength = Number(p.confirm_ma_length) || (Number(p.confirm_ma_days) > 0 ? 20 : 0);
-  const margin = p.confirm_ma_margin_pct ?? 0.2; // backend default (market_service.CONFIRM_DEFAULTS)
+  const margin = p.confirm_ma_margin_pct ?? 0.2; // backend defaults (market_service.CONFIRM_DEFAULTS)
+  const failDrop = Number(p.fail_drop_pct ?? 5);
   const secondStep =
     maLength > 0
-      ? `5dk MA(${maLength}) ${margin > 0 ? `+%${margin.toLocaleString('tr-TR')} ` : ''}üstünde kapanış · ${confirmWindowText(Number(p.confirm_window_sessions ?? 1))}`
+      ? `5dk MA(${maLength}) ${margin > 0 ? `+%${margin.toLocaleString('tr-TR')} ` : ''}üstünde kapanış · ${confirmWindowText(Number(p.confirm_window_sessions ?? 1))}` +
+        (failDrop > 0 ? ` · fiyat %${failDrop.toLocaleString('tr-TR')} düşerse bozulur` : '')
       : 'Kapalı';
 
   return (
@@ -119,7 +121,7 @@ export function PrimaryFilterCard({ rule, onEdit, onToggle }: { rule: Rule; onEd
               <Flame className="h-4 w-4 text-amber-400" />
             </span>
             <div>
-              <Eyebrow className="text-amber-300">Ana filtre</Eyebrow>
+              <Heading>Ana Filtre</Heading>
               <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
                 <Lock className="h-3 w-3" /> Çekirdek kural · silinemez
               </p>
@@ -202,7 +204,7 @@ export function ScoringRules({
     <Panel>
       <PanelHeader
         icon={Sliders}
-        title="Puanlama kuralları"
+        title="Puanlama Kuralları"
         subtitle="Ana filtreden sonra skoru oluşturan kurallar"
         accent="blue"
         count={rules.length}
@@ -339,7 +341,7 @@ export function RulePreview({
 
   return (
     <Panel>
-      <PanelHeader icon={LineChart} title="Canlı önizleme" subtitle="Kuralları gerçek bir hisse üzerinde deneyin" accent="blue" />
+      <PanelHeader icon={LineChart} title="Canlı Önizleme" subtitle="Kuralları gerçek bir hisse üzerinde deneyin" accent="blue" />
 
       <div className="flex flex-col gap-4 border-b border-slate-800/80 p-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:w-72">

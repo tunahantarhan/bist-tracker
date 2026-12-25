@@ -6,6 +6,7 @@ import type { RuleBreakdownItem } from '@/services/api';
 import ScoreGauge from '@/components/ui/ScoreGauge';
 import RuleRow from './RuleRow';
 import { Eyebrow } from './Panel';
+import { formatScore } from '@/lib/score';
 
 export default function RuleDrawer({
   open,
@@ -64,7 +65,7 @@ export default function RuleDrawer({
 
         <div className="grid grid-cols-3 divide-x divide-slate-800 border-b border-slate-800 text-center">
           {[
-            { label: 'Skor', value: score.toFixed(2) },
+            { label: 'Skor', value: formatScore(score) },
             { label: 'Sağlanan', value: `${met}/${rules.length}` },
             { label: 'Azami', value: possible.toFixed(1) },
           ].map((s) => (

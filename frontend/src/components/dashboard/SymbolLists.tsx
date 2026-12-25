@@ -5,7 +5,7 @@ import { Activity, Bookmark, Clock3, Filter, Loader2, Sparkles, TrendingDown, X 
 import type { MarketWideState, PrimaryFilterInfo, StockOverviewItem } from '@/services/api';
 import ScoreGauge from '@/components/ui/ScoreGauge';
 import { tfLabel } from '@/lib/timeframes';
-import { formatUnix, primaryFilterSteps } from '@/lib/primaryFilter';
+import { failureRuleText, formatUnix, primaryFilterSteps } from '@/lib/primaryFilter';
 import { ACCENT, Collapsible, EmptyRow, Panel, PanelHeader, formatPct, type Accent } from './Panel';
 
 function SymbolRow({
@@ -73,7 +73,7 @@ export function WatchlistPanel({
     <Panel className={className}>
       <PanelHeader
         icon={Bookmark}
-        title="Takip listem"
+        title="Takip Listem"
         subtitle="Skorlar her taramada güncellenir"
         accent="blue"
         count={watchlist.length}
@@ -204,7 +204,7 @@ export function PrimaryFilterPanel({
     <Panel className={`border-amber-500/20 ${className}`}>
       <PanelHeader
         icon={Filter}
-        title="Ana filtre"
+        title="Ana Filtre"
         subtitle={confirm ? `${tfLabel(timeframe)} RSI kırılımı + ${confirm.label} teyidi` : `${tfLabel(timeframe, 'long')} RSI kırılımı`}
         accent="amber"
         count={items.length}
@@ -232,7 +232,7 @@ export function PrimaryFilterPanel({
                       aria-selected={active}
                       onClick={() => setTab(t.key)}
                       title={t.hint}
-                      className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-data text-[10px] uppercase tracking-wider transition-colors ${
+                      className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-data text-[10px] uppercase tracking-[0.16em] transition-colors ${
                         active ? t.activeClass : 'text-slate-500 hover:bg-slate-800/40 hover:text-slate-300'
                       }`}
                     >
@@ -315,7 +315,9 @@ export function PrimaryFilterPanel({
                       onSelect={() => onSelect(item.symbol)}
                       right={
                         <span className="shrink-0 text-right font-data text-[10px] leading-tight text-slate-500">
-                          RSI çizginin {c?.fail_gap?.toLocaleString('tr-TR', { maximumFractionDigits: 1 }) ?? '—'} puan altında
+                          {c?.fail_reason === 'price'
+                            ? `fiyat %${c.fail_drop?.toLocaleString('tr-TR', { maximumFractionDigits: 1 }) ?? '—'} düştü`
+                            : `RSI çizginin ${c?.fail_gap?.toLocaleString('tr-TR', { maximumFractionDigits: 1 }) ?? '—'} puan altında`}
                           <br />
                           <span className="text-slate-600">
                             {move != null ? `sinyalden beri ${formatPct(move)}` : `bozuldu ${formatUnix(c?.failed_at)}`}
@@ -353,8 +355,7 @@ export function PrimaryFilterPanel({
                 {steps.ma
                   ? 'İki adım tamamlanınca hisse listeye girer ve bildirim gönderilir; bekleme süresi bitene kadar listede kalır. “Bekleyen” sekmesindeki hisselerde yalnızca 1. adım tamamdır.'
                   : 'Bu adımı geçen hisseler listeye girer ve bildirim gönderilir.'}{' '}
-                RSI sonradan çizginin {(info?.near_gap ?? 0) > 0 ? `${info!.near_gap.toLocaleString('tr-TR')} puandan fazla ` : ''}altına inerse sinyal
-                bozulmuş sayılır ve hisse “Bozulan” sekmesine geçer.{' '}
+                {failureRuleText(info)}{' '}
                 Diğer kurallar yalnızca skoru belirler.
               </p>
             </div>

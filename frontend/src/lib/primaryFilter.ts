@@ -1,4 +1,5 @@
-import type { PrimaryConfirm, PrimaryFilterInfo } from '@/services/api';
+import type { ChartMarker, ChartPriceLine } from '@/components/charts/ChartWrapper';
+import type { PrimaryConfirm, PrimaryFilterInfo, RsiPaneData } from '@/services/api';
 
 type PrimaryState = {
   primary_filter_passed?: boolean;
@@ -53,8 +54,11 @@ export function formatBarTime(iso: string | null | undefined): string {
 
 const num = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 2 });
 
-/** Why a signal failed: "RSI 21,81, çizginin (30,17) 8,36 puan altına indi" */
+/** Why a signal failed: "RSI 21,81, çizginin (30,17) 8,36 puan altına indi" or "Fiyat sinyalden %13,63 düştü" */
 export function failureText(confirm: PrimaryConfirm | null | undefined): string {
+  if (confirm?.failed_at && confirm.fail_reason === 'price' && confirm.fail_drop != null) {
+    return `Fiyat sinyal fiyatının %${num(confirm.fail_drop)} altına indi`;
+  }
   if (!confirm?.failed_at || confirm.fail_rsi == null || confirm.fail_line == null) return 'RSI trend çizgisinin altına döndü';
   return `RSI ${num(confirm.fail_rsi)}, çizginin (${num(confirm.fail_line)}) ${num(confirm.fail_gap ?? confirm.fail_line - confirm.fail_rsi)} puan altına indi`;
 }
@@ -81,4 +85,83 @@ export function primaryFilterSteps(info: PrimaryFilterInfo | null | undefined, t
       'yetmez; mumun kapanışı sayılır. Açılış seansının mumu (09:55) teyit sayılmaz.'
     : null;
   return { rsi, ma };
+}
+
+/** When a signal counts as failed, with the live settings */
+export function failureRuleText(info: PrimaryFilterInfo | null | undefined): string {
+  const nearGap = info?.near_gap ?? 0;
+  const drop = info?.confirm?.fail_drop_pct ?? 0;
+  return (
+    `RSI sonradan çizginin ${nearGap > 0 ? `${num(nearGap)} puandan fazla ` : ''}altına inerse` +
+    (drop > 0 ? ` ya da fiyat sinyal fiyatının %${num(drop)} altına düşerse` : '') +
+    ' sinyal bozulmuş sayılır ve hisse “Bozulan” sekmesine geçer.'
+  );
+}
+
+/** Signal price and the price-failure threshold while a signal is armed (null otherwise). */
+export function signalLevels(confirm: PrimaryConfirm | null | undefined): { signal: number; threshold: number | null } | null {
+  if (!confirm?.armed_at || confirm.window_ended || !confirm.rsi_price) return null;
+  const drop = confirm.fail_drop_pct ?? 0;
+  return { signal: confirm.rsi_price, threshold: drop > 0 ? confirm.rsi_price * (1 - drop / 100) : null };
+}
+
+/** Colors of the signal levels: apart from the candles (green/red) and the default averages
+ * (orange/amber), and the same in the chart and the signal journey. */
+export const SIGNAL_COLORS = { signal: '#38bdf8', threshold: '#e879f9' } as const;
+
+/** Chart levels of an armed signal: its price and, dashed, the failure threshold. */
+export function signalPriceLines(confirm: PrimaryConfirm | null | undefined): ChartPriceLine[] {
+  const levels = signalLevels(confirm);
+  if (!levels) return [];
+  const lines: ChartPriceLine[] = [{ price: levels.signal, color: SIGNAL_COLORS.signal, title: 'Sinyal' }];
+  if (levels.threshold != null) {
+    lines.push({
+      price: levels.threshold,
+      color: SIGNAL_COLORS.threshold,
+      title: `Bozulma −%${num(confirm?.fail_drop_pct ?? 0)}`,
+      dashed: true,
+    });
+  }
+  return lines;
+}
+
+const toSeconds = (t: string | number) => (typeof t === 'number' ? (t > 1e11 ? t / 1000 : t) : Date.parse(t) / 1000);
+
+/** Bar where RSI last crossed the drawn trendline from below, at or before `until` (Unix seconds).
+ * The signal arrives when that bar closes, so its time is the next bar's: the marker belongs on
+ * the crossing bar, where the eye sees the breakout. */
+export function breakoutBar(pane: RsiPaneData | null | undefined, until: number): string | number | null {
+  if (!pane?.trendline?.length || !pane.rsi?.length) return null;
+  const rsi = new Map(pane.rsi.map((p) => [toSeconds(p.time), p.value]));
+  const line = [...pane.trendline].map((p) => ({ t: toSeconds(p.time), time: p.time, value: p.value })).sort((a, b) => a.t - b.t);
+  let found: string | number | null = null;
+  for (let i = 1; i < line.length; i++) {
+    if (line[i].t > until) break;
+    const now = rsi.get(line[i].t);
+    const before = rsi.get(line[i - 1].t);
+    if (now != null && before != null && now > line[i].value && before <= line[i - 1].value) found = line[i].time;
+  }
+  return found;
+}
+
+/** The signal's events as chart markers, the way trading charts show entries: an arrow under the
+ * bar of the RSI breakout (and a dot on the RSI line at that bar), a dot under the confirming bar
+ * and an arrow over the bar where the signal failed. */
+export function signalMarkers(confirm: PrimaryConfirm | null | undefined, pane?: RsiPaneData | null): ChartMarker[] {
+  if (!confirm?.armed_at || confirm.window_ended) return [];
+  const signalAt = confirm.signal_at ?? confirm.armed_at;
+  const markers: ChartMarker[] = [
+    {
+      at: breakoutBar(pane, signalAt) ?? signalAt,
+      text: 'Sinyal',
+      color: SIGNAL_COLORS.signal,
+      shape: 'arrowUp',
+      position: 'belowBar',
+      onRsi: true,
+    },
+  ];
+  const confirmedAt = confirm.confirm_bar ?? confirm.confirmed_at;
+  if (confirmedAt) markers.push({ at: confirmedAt, text: 'Teyit', color: '#34d399', shape: 'circle', position: 'belowBar' });
+  if (confirm.failed_at) markers.push({ at: confirm.failed_at, text: 'Bozuldu', color: '#fb7185', shape: 'arrowDown', position: 'aboveBar' });
+  return markers;
 }

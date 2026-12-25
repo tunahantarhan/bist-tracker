@@ -150,10 +150,14 @@ export interface PrimaryConfirm {
   last_bar?: string | null;
   /** the bar has to close this far above the average: average × (1 + margin_pct / 100) */
   margin_pct?: number;
+  /** the signal fails once the price is this many percent under the signal price (0 = off) */
+  fail_drop_pct?: number;
   threshold?: number | null;
   above?: boolean | null;
   /** Unix seconds: RSI signal (stock armed), end of the waiting window, confirmation */
   armed_at: number | null;
+  /** trade time of the price that gave the RSI signal */
+  signal_at?: number | null;
   deadline: number | null;
   confirmed_at: number | null;
   /** the window is over; the same breakout does not start a second signal (detail page only) */
@@ -164,11 +168,15 @@ export interface PrimaryConfirm {
   confirm_bar?: string | null;
   confirm_close?: number | null;
   confirm_average?: number | null;
-  /** Unix seconds when RSI fell back under the line (signal failed); RSI, line and gap at that moment */
+  /** Unix seconds when the signal failed and why: RSI back under the line (RSI, line and gap at
+   * that moment) or the price `fail_drop` percent under the signal price */
   failed_at?: number | null;
+  fail_reason?: 'rsi' | 'price' | null;
   fail_rsi?: number | null;
   fail_line?: number | null;
   fail_gap?: number | null;
+  fail_price?: number | null;
+  fail_drop?: number | null;
 }
 
 /** Live settings of both primary filter steps (for the "how it works" texts) */
@@ -181,7 +189,9 @@ export interface PrimaryFilterInfo {
   confirm_bars: number;
   max_bars_since_break: number;
   near_gap: number;
-  confirm: { length: number; timeframe: string; label: string; window_sessions: number; margin_pct?: number } | null;
+  confirm: {
+    length: number; timeframe: string; label: string; window_sessions: number; margin_pct?: number; fail_drop_pct?: number;
+  } | null;
 }
 
 /** A scan where a large share of the universe gave an RSI signal at once (index-driven move) */
@@ -224,6 +234,9 @@ export interface RuleBreakdownItem {
   stage?: 'break' | 'near' | null;
   rsi_dip?: number | null;
   near_gap?: number | null;
+  /** Unix seconds of the RSI signal this primary row is held by: the breakout is no longer
+   * fresh, but the stock is still listed, so the step keeps its points until it fails */
+  held_since?: number | null;
   error?: string;
 }
 
@@ -263,6 +276,9 @@ export interface StockFundamentals {
   free_float_pct?: number | null;
   year_high?: number | null;
   year_low?: number | null;
+  /** traded value in TL: today's session so far and the 3-month daily average (information only) */
+  turnover_today?: number | null;
+  turnover_avg?: number | null;
 }
 
 export interface MarketData {
@@ -323,6 +339,26 @@ export interface StockOverviewItem {
   has_primary_filter: boolean;
   /** return over the last few sessions minus BIST 100's, in percentage points */
   rel_strength?: number | null;
+  /** traded value in TL: today's session so far and the 3-month daily average (information only) */
+  turnover_today?: number | null;
+  turnover_avg?: number | null;
+}
+
+/** One line of today's primary filter feed (backend `signal_event`) */
+export interface SignalEvent {
+  kind: 'signal' | 'confirmed' | 'failed';
+  symbol: string;
+  name?: string;
+  /** Unix seconds: the signal's trade time, the end of the confirming bar, or the failing scan */
+  at: number;
+  signal_price?: number | null;
+  stage?: 'break' | 'near' | null;
+  /** confirmed: close of the confirming bar; failed (price): the price at the failure */
+  price?: number | null;
+  bar?: string | null;
+  reason?: 'rsi' | 'price' | null;
+  drop?: number | null;
+  gap?: number | null;
 }
 
 export interface MarketOverviewResponse {
@@ -333,6 +369,8 @@ export interface MarketOverviewResponse {
   /** RSI fell back under the trendline after the signal (listed until the window ends) */
   primary_failed?: StockOverviewItem[];
   primary_filter?: PrimaryFilterInfo | null;
+  /** today's signals, confirmations and failures, newest first */
+  signal_events?: SignalEvent[];
   /** set when many stocks signal at once; the lists are then ranked by `rel_strength` */
   market_wide?: MarketWideState | null;
   top_scored: StockOverviewItem[];
@@ -569,6 +607,14 @@ export async function fetchMarketData(
 
 export async function fetchMarketOverview(): Promise<MarketOverviewResponse> {
   return requestJson('/market/overview', {}, 'Piyasa özeti alınamadı');
+}
+
+/** Last 30 daily closes per symbol, oldest first (watchlist sparklines; at most 100 symbols) */
+export async function fetchRecentCloses(symbols: string[]): Promise<Record<string, number[]>> {
+  if (symbols.length === 0) return {};
+  const query = encodeURIComponent(symbols.join(','));
+  const res = await requestJson<{ closes: Record<string, number[]> }>(`/market/closes?symbols=${query}`, {}, 'Kapanışlar alınamadı');
+  return res.closes;
 }
 
 export async function fetchTicker(): Promise<TickerItem[]> {

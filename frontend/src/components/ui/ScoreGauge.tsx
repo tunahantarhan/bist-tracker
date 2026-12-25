@@ -1,11 +1,11 @@
 'use client';
 
 import React from 'react';
+import { formatScore } from '@/lib/score';
 
 interface ScoreGaugeProps {
   score: number | null | undefined;
   size?: 'sm' | 'md' | 'lg';
-  showDecimals?: boolean;
   className?: string;
 }
 
@@ -49,7 +49,6 @@ export const getScoreTier = (score: number) => {
 export default function ScoreGauge({
   score,
   size = 'md',
-  showDecimals,
   className = '',
 }: ScoreGaugeProps) {
   const numScore = typeof score === 'number' && !isNaN(score) ? Math.max(0, Math.min(100, score)) : 0;
@@ -61,19 +60,16 @@ export default function ScoreGauge({
       dimension: 38,
       strokeWidth: 3.5,
       fontSize: 'text-[11px]',
-      decimals: false,
     },
     md: {
       dimension: 68,
       strokeWidth: 5.5,
       fontSize: 'text-lg',
-      decimals: showDecimals ?? true,
     },
     lg: {
       dimension: 100,
       strokeWidth: 8,
       fontSize: 'text-2xl',
-      decimals: showDecimals ?? true,
     },
   }[size];
 
@@ -82,18 +78,13 @@ export default function ScoreGauge({
   const arcLength = circumference * 0.75;
   const progressLength = (numScore / 100) * arcLength;
 
-  const displayDecimals = showDecimals !== undefined ? showDecimals : config.decimals;
-  const formattedScore = score === undefined || score === null
-    ? '--'
-    : displayDecimals
-    ? numScore.toFixed(2)
-    : Math.round(numScore).toString();
+  const formattedScore = score === undefined || score === null ? '--' : formatScore(numScore);
 
   return (
     <div
       className={`relative inline-flex items-center justify-center select-none shrink-0 ${className}`}
       style={{ width: config.dimension, height: config.dimension }}
-      title={`Algoritmik Skor: ${numScore.toFixed(2)} / 100 (${tier.label})`}
+      title={`Algoritmik Skor: ${formatScore(numScore)} / 100 (${tier.label})`}
     >
       <svg
         width={config.dimension}

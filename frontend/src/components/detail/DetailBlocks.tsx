@@ -1,7 +1,8 @@
 import { Activity, Landmark } from 'lucide-react';
 import type { MarketData, PeriodicReturnItem, RuleBreakdownItem } from '@/services/api';
 import { tfLabel } from '@/lib/timeframes';
-import { Eyebrow, Panel, PanelHeader, formatPct, formatPrice } from '@/components/dashboard/Panel';
+import { Heading, Panel, PanelHeader, formatPct, formatPrice } from '@/components/dashboard/Panel';
+import { formatScore } from '@/lib/score';
 
 /** Where today's price sits between the 52-week low and high. */
 export function YearRange({ low, high, price }: { low?: number | null; high?: number | null; price: number }) {
@@ -10,7 +11,7 @@ export function YearRange({ low, high, price }: { low?: number | null; high?: nu
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between">
-        <Eyebrow className="text-slate-500">52 haftalık aralık</Eyebrow>
+        <Heading>52 Haftalık Aralık</Heading>
         <span className="font-data text-[11px] text-slate-500">zirveye uzaklık {formatPct(((price - high) / high) * 100)}</span>
       </div>
       <div className="relative h-1.5 rounded-full bg-gradient-to-r from-rose-500/40 via-slate-600/50 to-emerald-500/40">
@@ -86,7 +87,7 @@ export function ScoreComposition({ rules }: { rules: RuleBreakdownItem[] }) {
       ) : (
         <p className="text-[11px] text-slate-500">Şu an hiçbir kural sağlanmıyor.</p>
       )}
-      <p className="font-data text-[10px] text-slate-600">toplam {total.toFixed(2)} / 100</p>
+      <p className="font-data text-[10px] text-slate-600">toplam {formatScore(total)} / 100</p>
     </div>
   );
 }
@@ -117,9 +118,11 @@ export function FundamentalsPanel({ data }: { data: MarketData }) {
   const freeFloat = f.free_float_pct;
   return (
     <Panel>
-      <PanelHeader icon={Landmark} title="Temel göstergeler" subtitle="Günde birkaç kez güncellenir" accent="amber" />
+      <PanelHeader icon={Landmark} title="Temel Göstergeler" subtitle="Günde birkaç kez güncellenir" accent="amber" />
       <div className="divide-y divide-slate-800/60 px-4">
         <Stat label="Piyasa değeri" value={formatLarge(f.market_cap)} />
+        <Stat label="Günlük işlem hacmi" hint="bugün" value={formatLarge(f.turnover_today)} tone="text-sky-300" />
+        <Stat label="Ort. işlem hacmi" hint="3 aylık, günlük" value={formatLarge(f.turnover_avg)} tone="text-sky-300/80" />
         <div className="py-2.5">
           <div className="flex items-baseline justify-between">
             <span className="text-xs text-slate-400">Halka açıklık</span>
@@ -153,7 +156,7 @@ export function RsiSnapshot({ data, interval }: { data: MarketData; interval: st
 
   return (
     <Panel>
-      <PanelHeader icon={Activity} title="RSI durumu" subtitle={`${tfLabel(interval, 'long')} grafik`} accent="blue" />
+      <PanelHeader icon={Activity} title="RSI Durumu" subtitle={`${tfLabel(interval, 'long')} grafik`} accent="blue" />
       <div className="space-y-4 p-4">
         <div className="flex items-end justify-between">
           <div>
@@ -162,7 +165,7 @@ export function RsiSnapshot({ data, interval }: { data: MarketData; interval: st
           </div>
           {trend !== undefined && (
             <span
-              className={`rounded-md border px-2 py-1 font-data text-[10px] uppercase tracking-wider ${
+              className={`rounded-md border px-2 py-1 font-data text-[10px] uppercase tracking-[0.16em] ${
                 above ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300' : 'border-slate-700 bg-slate-800/60 text-slate-400'
               }`}
             >

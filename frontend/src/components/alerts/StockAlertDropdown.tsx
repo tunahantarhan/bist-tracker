@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { Bell, Check, Loader2, X, SlidersHorizontal } from 'lucide-react';
 import { createAlert, CustomAlert, deleteAlert, fetchAlerts, fetchRules } from '@/services/api';
 import { getAccessToken } from '@/lib/auth';
@@ -19,18 +20,55 @@ export default function StockAlertDropdown({ symbol, buttonClassName }: StockAle
   const [loading, setLoading] = useState(true);
   const [togglingRuleId, setTogglingRuleId] = useState<number | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
 
-  // Close dropdown on click outside
+  // The panel lives in a portal with fixed position: cards with overflow-hidden (detail hero)
+  // would clip it. Right-aligned to the button, moved left/up when the viewport is too small.
+  useLayoutEffect(() => {
+    if (!isOpen) return; // a stale position is replaced before the next open paints
+    const place = () => {
+      const button = dropdownRef.current?.getBoundingClientRect();
+      if (!button) return;
+      const margin = 8;
+      const width = Math.min(352, window.innerWidth - margin * 2);
+      let left = button.right - width;
+      if (left < margin) left = Math.min(button.left, window.innerWidth - width - margin);
+      left = Math.max(margin, left);
+      const height = panelRef.current?.offsetHeight ?? 0;
+      let top = button.bottom + margin;
+      if (height && top + height > window.innerHeight - margin && button.top - height - margin > margin) {
+        top = button.top - height - margin;
+      }
+      setPos({ top, left, width });
+    };
+    place();
+    const raf = requestAnimationFrame(place); // again once the panel has its height
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [isOpen, loading, rules.length]);
+
+  // Close dropdown on click outside (the button and the portal panel count as inside)
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setIsOpen(false);
-      }
+      const target = e.target as Node;
+      if (dropdownRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      setIsOpen(false);
     };
+    const handleKey = (e: KeyboardEvent) => e.key === 'Escape' && setIsOpen(false);
     if (isOpen) {
       document.addEventListener('mousedown', handleClickOutside);
+      document.addEventListener('keydown', handleKey);
     }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKey);
+    };
   }, [isOpen]);
 
   // Load available rules and this symbol's alerts (the component is keyed by symbol, so this runs per symbol)
@@ -95,12 +133,18 @@ export default function StockAlertDropdown({ symbol, buttonClassName }: StockAle
         <span>{activeAlertCount > 0 ? `Alarm (${activeAlertCount})` : 'Alarm Kur'}</span>
       </button>
 
-      {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-88 rounded-xl border border-slate-800 bg-[#12161f] p-3 shadow-2xl z-50 animate-in fade-in zoom-in-95 duration-150">
+      {isOpen && createPortal(
+        <div
+          ref={panelRef}
+          role="dialog"
+          aria-label={`${symbol} kural alarmları`}
+          style={pos ? { top: pos.top, left: pos.left, width: pos.width } : { top: 0, left: 0, visibility: 'hidden' }}
+          className="fixed z-[60] rounded-xl border border-slate-800 bg-[#12161f] p-3 text-left shadow-2xl animate-in fade-in zoom-in-95 duration-150"
+        >
           <div className="flex items-center justify-between pb-2 border-b border-slate-800/80">
             <div className="flex items-center space-x-2">
               <SlidersHorizontal className="h-4 w-4 text-amber-400" />
-              <span className="font-mono text-xs font-bold text-slate-100">{symbol} Kural Alarmları</span>
+              <span className="font-data text-[13px] font-semibold text-slate-100">{symbol} Kural Alarmları</span>
             </div>
             <button
               type="button"
@@ -165,7 +209,8 @@ export default function StockAlertDropdown({ symbol, buttonClassName }: StockAle
               })
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -23,7 +23,7 @@ export default function ScoreAnatomy() {
           <p className="font-data text-[11px] uppercase tracking-[0.16em] text-slate-500">Kural karnesi</p>
           <p className="mt-1 text-sm text-slate-300">Her satır bir kural, her kuralın sabit bir ağırlığı var.</p>
         </div>
-        <span className="rounded border border-slate-700 bg-slate-800/60 px-2 py-0.5 font-data text-[10px] uppercase tracking-wider text-slate-400">
+        <span className="rounded border border-slate-700 bg-slate-800/60 px-2 py-0.5 font-data text-[10px] uppercase tracking-[0.16em] text-slate-400">
           örnek
         </span>
       </div>
@@ -41,7 +41,7 @@ export default function ScoreAnatomy() {
             <span className={`min-w-0 flex-1 truncate text-sm ${rule.met ? 'text-slate-200' : 'text-slate-500'}`}>
               {rule.name}
               {rule.primary && (
-                <span className="ml-2 rounded bg-blue-500/15 px-1.5 py-0.5 align-middle font-data text-[9px] uppercase tracking-wider text-blue-300">
+                <span className="ml-2 rounded bg-blue-500/15 px-1.5 py-0.5 align-middle font-data text-[10px] uppercase tracking-[0.16em] text-blue-300">
                   ana filtre
                 </span>
               )}
@@ -61,7 +61,7 @@ export default function ScoreAnatomy() {
             karşılanan kuralların ağırlık toplamı = {TOTAL.toFixed(2)}
           </p>
         </div>
-        <ScoreGauge score={TOTAL} size="md" showDecimals />
+        <ScoreGauge score={TOTAL} size="md" />
       </div>
     </div>
   );

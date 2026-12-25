@@ -1,5 +1,6 @@
 import { RuleBreakdownItem } from '@/services/api';
 import { RuleParams } from '@/types';
+import { formatUnix } from '@/lib/primaryFilter';
 
 // Human-readable explanation of a rule evaluation, e.g. "RSI(14) 32.75 > Trend çizgisi 30.10 → Sağlanıyor"
 
@@ -57,6 +58,11 @@ function Verdict({ ok }: { ok: boolean }) {
 }
 
 function TrendlineChecks({ rule }: { rule: RuleBreakdownItem }) {
+  if (rule.held_since) {
+    // the breakout is no longer fresh, but its signal still lists the stock
+    const label = `Sinyal ${formatUnix(rule.held_since)} tarihinde geldi; bozulana ya da süresi dolana kadar sayılır`;
+    return <ChecksList items={[{ ok: true, label }]} />;
+  }
   const c = rule.trend_checks!;
   const p = rule.indicator_2_params ?? {};
   const base: { ok: boolean; label: string }[] = [
@@ -111,7 +117,7 @@ export default function RuleConditionText({ rule }: { rule: RuleBreakdownItem })
     return <span className="text-slate-500">Şart durumu izleniyor</span>;
   }
 
-  if (isTrendlineRule(rule) && rule.trend_checks && !rule.trend_checks.second_peak) {
+  if (isTrendlineRule(rule) && rule.trend_checks && !rule.trend_checks.second_peak && !rule.held_since) {
     return (
       <span className="inline-flex flex-col gap-0.5">
         <span>

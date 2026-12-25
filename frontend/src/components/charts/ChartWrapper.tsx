@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, ReactNode } from 'react';
 import {
-  createChart, ColorType, CandlestickSeries, LineSeries,
-  IChartApi, ISeriesApi, LogicalRange, UTCTimestamp,
+  createChart, createSeriesMarkers, ColorType, CandlestickSeries, LineSeries,
+  IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, LineStyle, LogicalRange, SeriesMarker, Time, UTCTimestamp,
 } from 'lightweight-charts';
 import { Candle, IndicatorOverlay, RsiPaneData } from '@/services/api';
 import { Eye, EyeOff } from 'lucide-react';
@@ -14,6 +14,28 @@ interface ChartWrapperProps {
   rsiPane?: RsiPaneData;
   height?: number;
   headerAction?: ReactNode; // Optional slot for alert dropdowns or extra controls
+  /** Horizontal levels on the price pane, e.g. the signal price and its failure threshold */
+  priceLines?: ChartPriceLine[];
+  /** Events pinned to the bar they happened in (signal, confirmation, failure) */
+  markers?: ChartMarker[];
+}
+
+export interface ChartPriceLine {
+  price: number;
+  color: string;
+  title: string;
+  dashed?: boolean;
+}
+
+export interface ChartMarker {
+  /** Unix seconds or an ISO time; the marker goes on the bar holding this moment */
+  at: number | string;
+  text: string;
+  color: string;
+  shape: 'arrowUp' | 'arrowDown' | 'circle';
+  position: 'aboveBar' | 'belowBar';
+  /** also mark the RSI line at that bar */
+  onRsi?: boolean;
 }
 
 interface ChartRefs {
@@ -23,6 +45,8 @@ interface ChartRefs {
   rsiChart: IChartApi | null;
   rsiSeries: ISeriesApi<'Line'> | null;
   trendSeries: ISeriesApi<'Line'> | null;
+  priceMarkers: ISeriesMarkersPluginApi<Time>;
+  rsiMarkers: ISeriesMarkersPluginApi<Time> | null;
 }
 
 // Turkey Standard Time offset (UTC+3)
@@ -61,14 +85,25 @@ function toSeriesData<T extends { time: string | number }>(points: T[]): (Omit<T
   return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
 }
 
+/** RSI points laid on the price chart's bars: the panes are synced by bar index (logical range),
+ * so the RSI series needs a slot for every candle. The first bars have no RSI yet (warm-up):
+ * without blank slots every RSI point would sit that many bars to the left of its candle. */
+function onCandleBars(points: { time: string | number; value: number }[], candleTimes: UTCTimestamp[]) {
+  const byTime = new Map(toSeriesData(points).map((p) => [p.time, p.value]));
+  return candleTimes.map((time) => (byTime.has(time) ? { time, value: byTime.get(time)! } : { time }));
+}
+
 export default function ChartWrapper({
   candles,
   indicators = [],
   rsiPane,
   height = 320,
   headerAction,
+  priceLines,
+  markers,
 }: ChartWrapperProps) {
   const mainChartContainerRef = useRef<HTMLDivElement>(null);
+  const priceLineRefs = useRef<IPriceLine[]>([]);
   const rsiChartContainerRef = useRef<HTMLDivElement>(null);
   const chartRefs = useRef<ChartRefs | null>(null);
 
@@ -137,7 +172,11 @@ export default function ChartWrapper({
         rsiSeries = rsiLine;
       }
 
-      chartRefs.current = { mainChart, candleSeries, indicatorSeries: {}, rsiChart, rsiSeries, trendSeries };
+      chartRefs.current = {
+        mainChart, candleSeries, indicatorSeries: {}, rsiChart, rsiSeries, trendSeries,
+        priceMarkers: createSeriesMarkers(candleSeries, []),
+        rsiMarkers: rsiSeries ? createSeriesMarkers(rsiSeries, []) : null,
+      };
     }
 
     const refs = chartRefs.current;
@@ -161,13 +200,98 @@ export default function ChartWrapper({
     });
 
     if (rsiPane && refs.rsiSeries && refs.trendSeries) {
-      if (rsiPane.rsi?.length > 0) refs.rsiSeries.setData(toSeriesData(rsiPane.rsi));
+      if (rsiPane.rsi?.length > 0) refs.rsiSeries.setData(onCandleBars(rsiPane.rsi, toSeriesData(candles).map((c) => c.time)));
       // clear the previous symbol's line when there is no descending trend
       refs.trendSeries.setData(rsiPane.trendline?.length > 1 ? toSeriesData(rsiPane.trendline) : []);
     }
     // visibleKey captures every visibility change; isVisible itself is recreated each render
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candles, indicators, rsiPane, height, visibleKey]);
+
+  // Signal levels: full-width price lines with their value on the axis
+  const priceLinesKey = JSON.stringify(priceLines ?? []);
+  useEffect(() => {
+    const refs = chartRefs.current;
+    if (!refs) return;
+    const series = refs.candleSeries;
+    // Lines of a chart that was torn down in between (remount) are not this chart's: skip them
+    priceLineRefs.current.forEach((line) => {
+      try {
+        series.removePriceLine(line);
+      } catch {}
+    });
+    priceLineRefs.current = (priceLines ?? []).map((l) =>
+      series.createPriceLine({
+        price: l.price,
+        color: l.color,
+        title: l.title,
+        lineWidth: 1,
+        lineStyle: l.dashed ? LineStyle.Dashed : LineStyle.Solid,
+        axisLabelVisible: true,
+      })
+    );
+    // priceLinesKey stands for the array's content
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priceLinesKey]);
+
+  // Event markers on the bar that holds each moment (the last bar starting at or before it), so
+  // the signal arrow and the RSI dot sit on the same bar in both panes
+  const markersKey = JSON.stringify(markers ?? []);
+  useEffect(() => {
+    const refs = chartRefs.current;
+    if (!refs) return;
+    const times = toSeriesData(candles).map((c) => c.time);
+    const rsiTimes = new Set(rsiPane?.rsi?.map((p) => formatChartTime(p.time)) ?? []);
+    const barOf = (at: number | string) => {
+      const t = formatChartTime(at);
+      let bar: UTCTimestamp | undefined;
+      for (const time of times) {
+        if (time > t) break;
+        bar = time;
+      }
+      return bar;
+    };
+    const price: SeriesMarker<Time>[] = [];
+    const rsi: SeriesMarker<Time>[] = [];
+    for (const m of markers ?? []) {
+      const time = barOf(m.at);
+      if (time == null) continue; // happened before the first bar on screen
+      price.push({ time, position: m.position, shape: m.shape, color: m.color, text: m.text, size: 1.2 });
+      if (m.onRsi && rsiTimes.has(time)) rsi.push({ time, position: 'inBar', shape: 'circle', color: m.color, size: 0.8 });
+    }
+    const byTime = (a: SeriesMarker<Time>, b: SeriesMarker<Time>) => Number(a.time) - Number(b.time);
+    refs.priceMarkers.setMarkers(price.sort(byTime));
+    refs.rsiMarkers?.setMarkers(rsi.sort(byTime));
+    // markersKey stands for the array's content
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markersKey, candles, rsiPane]);
+
+  // Both panes share the time axis only if their price scales are equally wide: otherwise the
+  // same bar sits a few pixels apart (wide price labels on one pane, "100.00" on the other)
+  useEffect(() => {
+    const refs = chartRefs.current;
+    if (!refs?.rsiChart) return;
+    let frame = 0;
+    let applied = 0;
+    const sync = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const r = chartRefs.current;
+        if (!r?.rsiChart) return;
+        const width = Math.ceil(Math.max(r.mainChart.priceScale('right').width(), r.rsiChart.priceScale('right').width()));
+        if (width <= 0 || width === applied) return;
+        applied = width;
+        r.mainChart.applyOptions({ rightPriceScale: { minimumWidth: width } });
+        r.rsiChart.applyOptions({ rightPriceScale: { minimumWidth: width } });
+      });
+    };
+    sync();
+    refs.mainChart.timeScale().subscribeVisibleLogicalRangeChange(sync);
+    return () => {
+      cancelAnimationFrame(frame);
+      chartRefs.current?.mainChart.timeScale().unsubscribeVisibleLogicalRangeChange(sync);
+    };
+  }, [candles, rsiPane, priceLinesKey]);
 
   // Cleanup
   useEffect(() => {
@@ -176,6 +300,8 @@ export default function ChartWrapper({
       chartRefs.current.mainChart.remove();
       chartRefs.current.rsiChart?.remove();
       chartRefs.current = null;
+      // the level lines died with the chart; a remount must not try to remove them again
+      priceLineRefs.current = [];
     };
   }, []);
 

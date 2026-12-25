@@ -11,13 +11,14 @@ import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import AppFooter from '@/components/dashboard/AppFooter';
 import RuleRow from '@/components/dashboard/RuleRow';
 import { Segmented } from '@/components/dashboard/InstrumentPanel';
-import { Eyebrow, Panel, PanelHeader, formatPct, formatPrice } from '@/components/dashboard/Panel';
+import { Eyebrow, Heading, Panel, PanelHeader, formatPct, formatPrice } from '@/components/dashboard/Panel';
 import PriceStamp from '@/components/ui/PriceStamp';
 import { FundamentalsPanel, ReturnsStrip, RsiSnapshot, ScoreComposition, YearRange } from '@/components/detail/DetailBlocks';
 import { addToWatchlist, fetchMarketData, fetchWatchlist, removeFromWatchlist, type MarketData } from '@/services/api';
 import { useValueFlash } from '@/hooks/useValueFlash';
 import { tfLabel } from '@/lib/timeframes';
-import { PRIMARY_BADGE_TONES, primaryFilterBadge } from '@/lib/primaryFilter';
+import { PRIMARY_BADGE_TONES, primaryFilterBadge, signalMarkers, signalPriceLines } from '@/lib/primaryFilter';
+import SignalJourney from '@/components/detail/SignalJourney';
 import PrimarySteps from '@/components/rules/PrimarySteps';
 
 // Each candle size comes with a sensible history length
@@ -219,7 +220,7 @@ export default function StockDetailPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     {data!.has_primary_filter && (
                       <span
-                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-data text-[10px] uppercase tracking-wider ${
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-data text-[10px] uppercase tracking-[0.16em] ${
                           PRIMARY_BADGE_TONES[primaryFilterBadge(data!).tone]
                         }`}
                       >
@@ -227,7 +228,7 @@ export default function StockDetailPage() {
                         {primaryFilterBadge(data!).label} · {tfLabel(primaryTf)}
                       </span>
                     )}
-                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/50 px-2 py-1 font-data text-[10px] uppercase tracking-wider text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/50 px-2 py-1 font-data text-[10px] uppercase tracking-[0.16em] text-slate-400">
                       <ShieldCheck className="h-3 w-3" /> {metCount}/{rules.length} kural
                     </span>
                   </div>
@@ -296,7 +297,7 @@ export default function StockDetailPage() {
               <div className="relative grid gap-6 border-t border-slate-800/80 p-5 sm:p-6 md:grid-cols-2">
                 <YearRange low={data!.fundamentals?.year_low} high={data!.fundamentals?.year_high} price={data!.current_price} />
                 <div className="space-y-2">
-                  <Eyebrow className="text-slate-500">Skor bileşimi</Eyebrow>
+                  <Heading>Skor Bileşimi</Heading>
                   <ScoreComposition rules={rules} />
                 </div>
               </div>
@@ -304,11 +305,13 @@ export default function StockDetailPage() {
 
             <ReturnsStrip items={data!.periodic_returns ?? []} />
 
+            <SignalJourney data={data!} />
+
             {/* Chart */}
             <Panel>
               <div className="flex flex-col gap-3 border-b border-slate-800/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <div>
-                  <Eyebrow className="text-slate-300">Fiyat ve RSI</Eyebrow>
+                  <Heading>Fiyat ve RSI</Heading>
                   <p className="mt-0.5 text-[11px] text-slate-500">Mum boyutu değişince geçmiş uzunluğu otomatik ayarlanır</p>
                 </div>
                 <div className="sm:w-80">
@@ -326,29 +329,20 @@ export default function StockDetailPage() {
                     candles={data!.candles}
                     indicators={data!.indicators}
                     rsiPane={data!.rsi_pane}
+                    priceLines={signalPriceLines(data!.primary_confirm)}
+                    markers={signalMarkers(data!.primary_confirm, data!.rsi_pane)}
                     height={CHART_HEIGHT}
                   />
                 )}
               </div>
+              <PrimarySteps data={data!} className="border-t border-slate-800/80 px-4 py-3 sm:px-5" />
             </Panel>
-
-            {data!.has_primary_filter && (
-              <Panel>
-                <PanelHeader
-                  icon={Filter}
-                  title="Ana filtre"
-                  subtitle="Sinyal için iki adımın da tamamlanması gerekir"
-                  accent="amber"
-                />
-                <PrimarySteps data={data!} className="p-4" />
-              </Panel>
-            )}
 
             <div className="grid items-start gap-5 lg:grid-cols-[1.5fr_1fr]">
               <Panel>
                 <PanelHeader
                   icon={ShieldCheck}
-                  title="Kural karnesi"
+                  title="Kural Karnesi"
                   subtitle="Her kural kendi zaman diliminde değerlendirilir"
                   accent="emerald"
                   right={<span className="font-data text-xs text-slate-400">{metCount}/{rules.length}</span>}
