@@ -11,6 +11,7 @@ next session's close) is on by default.
 PRIMARY_TRENDLINE_PARAMS: dict = {
     "length": 14, "lookback": 60, "min_peak": 67.0, "max_trend_end": 30.0,
     "min_bounce": 2.0, "near_gap": 5.0, "confirm_ma_length": 20, "confirm_ma_timeframe": "5m", "confirm_window_sessions": 1,
+    "confirm_ma_margin_pct": 0.2, "fail_drop_pct": 5.0,
 }
 
 DEFAULT_RULE_SUITE: list[dict] = [

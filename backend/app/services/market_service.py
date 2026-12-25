@@ -99,11 +99,17 @@ ARMED_STATE_KEY = "primary_armed_v4"
 # After its window a signal cannot start again until RSI has been off for this long: the same
 # breakout stays valid for several bars and would otherwise alert a second time.
 REARM_QUIET_SECONDS = 24 * 3600
+# What happened to primary filter signals on one day (signal, confirmed, failed), for the
+# dashboard's daily feed; kept a few days
+SIGNAL_EVENTS_KEY = "primary_events_v1:{day}"
+SIGNAL_EVENTS_TTL_SECONDS = 3 * 86400
 QUOTE_MAX_AGE_SECONDS = 15 * 60  # an older quote (failed refresh) cannot start a signal
 # The bar has to close `confirm_ma_margin_pct` percent over the average (a one-tick cross does not
 # count), and bars before the continuous session (the 09:55 opening-auction print) never confirm.
+# A signal also fails once the price is `fail_drop_pct` percent under the signal price (0 = off).
 CONFIRM_DEFAULTS = {
     "confirm_ma_length": 0, "confirm_ma_timeframe": "5m", "confirm_window_sessions": 1, "confirm_ma_margin_pct": 0.2,
+    "fail_drop_pct": 5.0,
 }
 LEGACY_CONFIRM_LENGTH = 20  # rules saved with the old `confirm_ma_days` keep the step on
 CONFIRM_TIMEFRAMES = ("5m", "15m", "1h")
@@ -213,6 +219,17 @@ async def load_evaluation_frames(symbol: str, timeframes: set[str]) -> dict[str,
         if df is not None and not df.empty:
             frames[tf] = df.dropna(subset=["Close"])
     return frames
+
+
+def turnover_of(quote: Quote | None) -> dict[str, float | None]:
+    """Traded value in TL: today's session so far and the 3-month daily average. Shown as
+    information only; liquidity is not a rule (a two-year backtest found it does not improve
+    the signals, see tez/kararlar.md)."""
+    def tl(volume: float | None) -> float | None:
+        return round(volume * quote.price) if quote is not None and volume else None
+
+    return {"turnover_today": tl(quote.volume if quote else None),
+            "turnover_avg": tl(quote.avg_volume_3m if quote else None)}
 
 
 def price_of_record(quote: Quote | None, daily: pd.DataFrame | None, fallback: pd.DataFrame | None = None) -> dict[str, Any]:
@@ -356,6 +373,7 @@ async def _evaluate_for_overview(
             "change_pct": price["change_pct"],
             "score": evaluation["total_score"],
             "ret_5d": session_return(frames.get("1d")),
+            **turnover_of(quote),
             "primary_filter_passed": evaluation["primary_filter_passed"],
             "has_primary_filter": evaluation["has_primary_filter"],
             "rules_breakdown": evaluation.get("rules_breakdown", []),
@@ -380,6 +398,7 @@ class ConfirmSettings:
     timeframe: str = "5m"
     window: int = 1
     margin_pct: float = 0.0
+    fail_drop_pct: float = 0.0
 
     @property
     def enabled(self) -> bool:
@@ -400,11 +419,15 @@ def confirm_settings(primary: Any | None) -> ConfirmSettings:
         window = int(float(params["confirm_window_sessions"] or 0))
         margin = params["confirm_ma_margin_pct"]
         margin = float(CONFIRM_DEFAULTS["confirm_ma_margin_pct"] if margin is None or margin == "" else margin)
+        drop = params["fail_drop_pct"]
+        drop = float(CONFIRM_DEFAULTS["fail_drop_pct"] if drop is None or drop == "" else drop)
     except (TypeError, ValueError):
         return ConfirmSettings()
     if timeframe not in CONFIRM_TIMEFRAMES:
         timeframe = "5m"
-    return ConfirmSettings(max(0, length), timeframe, max(0, window), min(max(0.0, margin), 5.0))
+    return ConfirmSettings(
+        max(0, length), timeframe, max(0, window), min(max(0.0, margin), 5.0), min(max(0.0, drop), 50.0)
+    )
 
 
 def confirm_average_series(df: pd.DataFrame | None, length: int) -> pd.Series | None:
@@ -479,26 +502,38 @@ def _confirm_payload(settings: ConfirmSettings, check: dict[str, Any] | None, ar
     return {
         "length": settings.length, "timeframe": settings.timeframe, "label": settings.label,
         "window_sessions": settings.window, "margin_pct": settings.margin_pct,
+        "fail_drop_pct": settings.fail_drop_pct,
         "average": check.get("average"), "threshold": check.get("threshold"),
         "last_close": check.get("close"), "last_bar": check.get("bar"), "above": check.get("above"),
-        "armed_at": arm.get("armed_at"), "deadline": arm.get("deadline"), "rsi_price": arm.get("rsi_price"),
+        "armed_at": arm.get("armed_at"), "signal_at": arm.get("signal_at"), "deadline": arm.get("deadline"),
+        "rsi_price": arm.get("rsi_price"),
         "confirmed_at": arm.get("confirmed_at"), "confirm_bar": arm.get("confirm_bar"),
         "confirm_close": arm.get("confirm_close"), "confirm_average": arm.get("confirm_average"),
         "failed_at": arm.get("failed_at"), "fail_rsi": arm.get("fail_rsi"), "fail_line": arm.get("fail_line"),
-        "fail_gap": arm.get("fail_gap"),
+        "fail_gap": arm.get("fail_gap"), "fail_reason": arm.get("fail_reason"),
+        "fail_price": arm.get("fail_price"), "fail_drop": arm.get("fail_drop"),
     }
 
 
 def signal_failure(
-    breakdown: list[dict[str, Any]] | None, primary: Any | None, signal_rsi: float | None = None
-) -> dict[str, float] | None:
-    """The RSI breakout has failed: RSI is back under the trendline by more than the early-signal
-    gap (`near_gap`, so a retest of the line does not count). Returns RSI, line and the gap.
+    breakdown: list[dict[str, Any]] | None, primary: Any | None, signal_rsi: float | None = None,
+    price: float | None = None, signal_price: float | None = None, drop_pct: float = 0.0,
+) -> dict[str, Any] | None:
+    """The signal has failed, for one of two reasons (`fail_reason`):
 
-    The line is redrawn on every bar and can jump far above RSI while the stock rallies (MASFN
-    27.11.2026: +14 %, line 29 -> 53), so RSI must also be below its value at the signal."""
+    * `price`: the price is `drop_pct` percent or more under the signal price. The RSI test
+      alone misses a sell-off, since the line is redrawn lower on every bar (GATEG 23.12.2026:
+      -13.6 % with RSI only 2.7 points under the line).
+    * `rsi`: RSI is back under the trendline by more than the early-signal gap (`near_gap`, so
+      a retest of the line does not count). The line can also jump far above RSI while the
+      stock rallies (MASFN 27.11.2026: +14 %, line 29 -> 53), so RSI must also be below its
+      value at the signal."""
     if primary is None:
         return None
+    if drop_pct > 0 and price and signal_price and price > 0 and signal_price > 0:
+        drop = (1 - float(price) / float(signal_price)) * 100
+        if drop >= drop_pct:
+            return {"fail_reason": "price", "fail_price": round(float(price), 4), "fail_drop": round(drop, 2)}
     row = next((r for r in breakdown or [] if r.get("is_primary_filter")), None)
     if row is None or row.get("is_met") or row.get("error") or row.get("break_bars_ago") is not None:
         return None  # signal valid, or RSI still above the line (an older breakout)
@@ -509,7 +544,27 @@ def signal_failure(
     tolerance = RuleEngine.trendline_params(primary.indicator_2_params)["near_gap"]
     if gap <= tolerance:
         return None
-    return {"fail_rsi": round(float(rsi), 2), "fail_line": round(float(line), 2), "fail_gap": round(gap, 2)}
+    return {"fail_reason": "rsi", "fail_rsi": round(float(rsi), 2), "fail_line": round(float(line), 2),
+            "fail_gap": round(gap, 2)}
+
+
+def hold_primary_signal(target: dict[str, Any], signal_at: float | None) -> None:
+    """Counts the RSI step as met while its signal is armed and has not failed (in place).
+
+    The rule engine only accepts a fresh breakout, so a few bars later the primary row turns
+    unmet although the stock is still listed (LIDER 24.12.2026: listed with 20 points, the
+    RSI rule 0/25 three bars after the breakout). Every listed stock (waiting or passed) now
+    carries the step's points until the signal fails or its window ends. The breakdown is
+    copied: the overview's rows are shared with the evaluation memo."""
+    rows = target.get("rules_breakdown") or []
+    i = next((n for n, r in enumerate(rows) if r.get("is_primary_filter")), None)
+    if i is None or rows[i].get("is_met") or rows[i].get("error"):
+        return
+    impact = float(rows[i].get("score_impact") or 0.0)
+    rows = list(rows)
+    rows[i] = {**rows[i], "is_met": True, "earned_score": round(impact, 2), "held_since": signal_at}
+    target["rules_breakdown"] = rows
+    target["score"] = max(0.0, min(100.0, round(float(target.get("score") or 0.0) + impact, 2)))
 
 
 def primary_filter_info(primary: Any | None) -> dict[str, Any] | None:
@@ -524,7 +579,8 @@ def primary_filter_info(primary: Any | None) -> dict[str, Any] | None:
         "confirm_bars": p["confirm_bars"], "max_bars_since_break": p["max_bars_since_break"],
         "near_gap": p["near_gap"],
         "confirm": {"length": confirm.length, "timeframe": confirm.timeframe, "label": confirm.label,
-                    "window_sessions": confirm.window, "margin_pct": confirm.margin_pct} if confirm.enabled else None,
+                    "window_sessions": confirm.window, "margin_pct": confirm.margin_pct,
+                    "fail_drop_pct": confirm.fail_drop_pct} if confirm.enabled else None,
     }
 
 
@@ -564,18 +620,80 @@ def next_arm(
 ) -> dict[str, Any] | None:
     """State of one stock after a scan on current data; `fresh` is the arm a new signal would get.
 
-    A failed signal starts over with the next RSI signal. A signal whose window has ended stays
-    as a block until RSI has been off for `REARM_QUIET_SECONDS`, so one breakout alerts once."""
+    A failed signal starts over with the next RSI signal. After a price failure the breakout
+    itself can still be valid, so it starts over only once RSI has been off in between: the
+    same breakout would otherwise re-arm at the lower price and alert again. A signal whose
+    window has ended stays as a block until RSI has been off for `REARM_QUIET_SECONDS`, so one
+    breakout alerts once."""
     if arm is None:
         return fresh if rsi_on else None
     if rsi_on:
-        if arm.get("failed_at"):
+        if arm.get("failed_at") and (arm.get("fail_reason") != "price" or arm.get("rsi_off_after_fail")):
             return fresh or arm
         arm["last_on"] = now
         return arm
+    if arm.get("failed_at"):
+        arm["rsi_off_after_fail"] = True
     if arm["deadline"] <= now and now - arm.get("last_on", arm["armed_at"]) >= REARM_QUIET_SECONDS:
         return None
     return arm
+
+
+def signal_event(kind: str, sym: str, arm: dict[str, Any], at: float) -> dict[str, Any]:
+    """One line of the daily feed. `at` is when it happened: the signal's trade time, the end of
+    the confirming bar, or the scan that saw the failure."""
+    event: dict[str, Any] = {"kind": kind, "symbol": sym, "name": stock_name(sym), "at": at,
+                             "signal_price": arm.get("rsi_price")}
+    if kind == "signal":
+        event["stage"] = arm.get("stage")
+    elif kind == "confirmed":
+        event.update(price=arm.get("confirm_close"), bar=arm.get("confirm_bar"))
+    elif kind == "failed":
+        event.update(reason=arm.get("fail_reason"), price=arm.get("fail_price"), drop=arm.get("fail_drop"),
+                     gap=arm.get("fail_gap"))
+    return event
+
+
+async def record_signal_events(events: list[dict[str, Any]]) -> None:
+    """Appends events to the list of the (Istanbul) day they happened on."""
+    by_day: dict[str, list[dict[str, Any]]] = {}
+    for e in events:
+        day = pd.Timestamp(e["at"], unit="s", tz="UTC").tz_convert(TR_TZ_NAME).date().isoformat()
+        by_day.setdefault(day, []).append(e)
+    for day, new in by_day.items():
+        key = SIGNAL_EVENTS_KEY.format(day=day)
+        log = await CacheService.get_json(key) or []
+        await CacheService.set_json(key, log + new, expiration=SIGNAL_EVENTS_TTL_SECONDS)
+
+
+def _confirm_bar_end(arm: dict[str, Any], settings: ConfirmSettings, now: float) -> float:
+    bar_end = pd.Timestamp(arm["confirm_bar"]) + pd.Timedelta(settings.timeframe.replace("m", "min"))
+    return min(now, bar_end.timestamp())
+
+
+def events_from_state(state: dict[str, dict[str, Any]], settings: ConfirmSettings, day: str) -> list[dict[str, Any]]:
+    """Rebuilds a day's feed from the armed signals, for a day whose log does not exist yet
+    (first scan after an upgrade or a Redis flush)."""
+    def on_day(t: Any) -> bool:
+        return bool(t) and pd.Timestamp(float(t), unit="s", tz="UTC").tz_convert(TR_TZ_NAME).date().isoformat() == day
+
+    events = []
+    for sym, arm in state.items():
+        if on_day(arm.get("signal_at")):
+            events.append(signal_event("signal", sym, arm, arm["signal_at"]))
+        if arm.get("confirmed_at") and arm.get("confirm_bar"):
+            at = _confirm_bar_end(arm, settings, arm["confirmed_at"])
+            if on_day(at):
+                events.append(signal_event("confirmed", sym, arm, at))
+        if on_day(arm.get("failed_at")):
+            events.append(signal_event("failed", sym, arm, arm["failed_at"]))
+    return events
+
+
+async def todays_signal_events() -> list[dict[str, Any]]:
+    """Today's feed, newest first."""
+    log = await CacheService.get_json(SIGNAL_EVENTS_KEY.format(day=now_tr().date().isoformat())) or []
+    return sorted(log, key=lambda e: e.get("at") or 0, reverse=True)
 
 
 async def apply_primary_confirmation(items: list[dict[str, Any]], primary: Any | None) -> None:
@@ -586,8 +704,8 @@ async def apply_primary_confirmation(items: list[dict[str, Any]], primary: Any |
     `primary_filter_passed` becomes True once a 5m bar that closed *after* the signal is above
     its `confirm_ma_length`-bar average, and stays True for the rest of the window
     (`signal_ttl` lets alerts fire once per arming). Armed stocks that are still waiting for
-    that bar are listed as `primary_waiting`. If RSI falls back under the line
-    (`signal_failure`) the signal is marked failed for the rest of the window and leaves the
+    that bar are listed as `primary_waiting`. If RSI falls back under the line or the price
+    drops `fail_drop_pct` under the signal price (`signal_failure`) the signal is marked failed for the rest of the window and leaves the
     list (`primary_failed`). Signals start and fail only on current data (`data_current`).
     """
     settings = confirm_settings(primary)
@@ -599,34 +717,49 @@ async def apply_primary_confirmation(items: list[dict[str, Any]], primary: Any |
     state = await _armed_state(primary)
     rule_key = _primary_key(primary)
     now = time.time()
+    events: list[dict[str, Any]] = []
+    today = now_tr().date().isoformat()
+    if await CacheService.get_json(SIGNAL_EVENTS_KEY.format(day=today)) is None:
+        await CacheService.set_json(SIGNAL_EVENTS_KEY.format(day=today), events_from_state(state, settings, today),
+                                    expiration=SIGNAL_EVENTS_TTL_SECONDS)
     for item in items:
         sym = item["symbol"]
         rsi_on = item["primary_rsi_passed"]
         item["primary_filter_passed"] = False
         arm = state.get(sym)
         if item.get("data_current"):
+            previous = arm
             arm = next_arm(arm, rsi_on, now, new_arm(item, settings, rule_key, now) if rsi_on else None)
             if arm is None:
                 state.pop(sym, None)
             else:
                 state[sym] = arm
+                if arm is not previous:
+                    events.append(signal_event("signal", sym, arm, arm["signal_at"]))
         if arm is None or arm["deadline"] <= now:
             continue
         if item.get("data_current") and not arm.get("failed_at"):
-            failure = signal_failure(item.get("rules_breakdown"), primary, arm.get("signal_rsi"))
+            failure = signal_failure(item.get("rules_breakdown"), primary, arm.get("signal_rsi"),
+                                     item.get("current_price"), arm.get("rsi_price"), settings.fail_drop_pct)
             if failure:
                 arm.update(failed_at=now, **failure)
+                events.append(signal_event("failed", sym, arm, now))
         check = await confirm_check(sym, settings, since=arm["checked_through"])
         hit = (check or {}).get("first_above")
         if hit and not arm.get("confirmed_at") and not arm.get("failed_at"):
             arm.update(confirmed_at=now, confirm_bar=hit["bar"], confirm_close=hit["close"],
                        confirm_average=hit["average"])
+            events.append(signal_event("confirmed", sym, arm, _confirm_bar_end(arm, settings, now)))
         if check and pd.Timestamp(check["bar"]) > pd.Timestamp(arm["checked_through"]):
             arm["checked_through"] = check["bar"]
         item["primary_filter_passed"] = bool(arm.get("confirmed_at")) and not arm.get("failed_at")
+        if not arm.get("failed_at"):
+            hold_primary_signal(item, arm.get("signal_at"))
         item["primary_confirm"] = _confirm_payload(settings, check, arm)
         item["signal_ttl"] = max(60, int(arm["deadline"] - now))
     await CacheService.set_json(ARMED_STATE_KEY, state, expiration=(settings.window + 4) * 86400)
+    if events:
+        await record_signal_events(events)
 
 
 async def primary_confirmation_status(symbol: str, primary: Any | None) -> dict[str, Any] | None:
@@ -715,7 +848,7 @@ async def compute_overview(db: AsyncSession) -> dict[str, Any]:
     _scan_state["partial"] = []
     return _build_payload(
         items, primary_tf, quotes, market_wide, scan_seconds=_scan_state["last_duration"], universe_size=len(symbols),
-        primary_filter=primary_filter_info(primary),
+        primary_filter=primary_filter_info(primary), signal_events=await todays_signal_events(),
     )
 
 
@@ -799,6 +932,7 @@ def public_overview(payload: dict[str, Any]) -> dict[str, Any]:
             if quote is not None:
                 row["current_price"] = round(quote.price, 2)
                 row["change_pct"] = quote.change_pct
+                row.update(turnover_of(quote))
             out.append(row)
         return out
 
@@ -882,6 +1016,7 @@ async def get_fundamentals(symbol: str, quote: Quote | None) -> dict[str, Any]:
         "free_float_pct": extra.get("free_float_pct"),
         "year_high": round(q.year_high, 2) if q and q.year_high else None,
         "year_low": round(q.year_low, 2) if q and q.year_low else None,
+        **turnover_of(q),
     })
 
 
@@ -1080,7 +1215,14 @@ def _build_rsi_pane(
         trend, meta = RuleEngine.calculate_rsi_downtrend_series(closes, params)
         # no line without a valid second peak; the drawn part stops where it reaches 0
         drawn = trend.where(trend > 0) if meta.get("t2_x") is not None else trend.where(trend.isna())
-        note = _trend_note(meta, RuleEngine.trendline_params(params))
+        p = RuleEngine.trendline_params(params)
+        note = _trend_note(meta, p)
+        if meta.get("t2_x") is not None:  # shown instead while the signal is armed
+            ago = meta.get("break_bars_ago")
+            pane["held_note"] = (
+                f"Sinyal sürüyor · RSI çizgiyi {ago} mum önce kesti" if ago is not None
+                else f"Sinyal sürüyor · RSI çizginin altına döndü, {p['near_gap']:g} puanı aşarsa bozulur"
+            )
         if interval != primary_tf:
             note = f"{TF_CHART_LABELS.get(interval, interval)} verisiyle · ana filtre {TF_CHART_LABELS.get(primary_tf, primary_tf)} grafikte değerlendirilir · {note}"
         pane.update(
@@ -1155,6 +1297,11 @@ async def get_symbol_detail(
     if confirm is not None:  # second step enabled: the filter passes once the average is crossed
         body["primary_filter_passed"] = bool(confirm["confirmed_at"]) and not confirm["failed_at"]
         body["primary_confirm"] = confirm
+        if confirm["armed_at"] and not confirm["failed_at"]:
+            hold_primary_signal(body, confirm["signal_at"])
+            if body["rsi_pane"].get("held_note") and interval == body["primary_filter_timeframe"]:
+                body["rsi_pane"]["trend_note"] = body["rsi_pane"]["held_note"]
+    body["rsi_pane"].pop("held_note", None)
     price = price_of_record(quote, frames.get("1d"), chart_df)
 
     payload = sanitize_for_json({

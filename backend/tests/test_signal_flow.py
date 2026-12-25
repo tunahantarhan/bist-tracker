@@ -134,6 +134,14 @@ def test_a_failed_signal_starts_over_with_a_fresh_one():
     assert ms.next_arm(failed, True, 60, fresh) is fresh
 
 
+def test_a_price_failure_waits_for_rsi_to_turn_off_before_starting_over():
+    failed = {"armed_at": 0, "last_on": 0, "deadline": 100.0, "failed_at": 50.0, "fail_reason": "price"}
+    fresh = {"armed_at": 60}
+    assert ms.next_arm(failed, True, 60, fresh) is failed  # same breakout: no second alert at the lower price
+    assert ms.next_arm(failed, False, 70, None) is failed
+    assert ms.next_arm(failed, True, 80, fresh) is fresh  # a new signal after RSI was off
+
+
 # -- whole flow -----------------------------------------------------------------
 
 @pytest.fixture
@@ -164,6 +172,7 @@ def flow(monkeypatch):
         return it
 
     scan.primary = primary
+    scan.store = store
     return scan
 
 
@@ -196,6 +205,50 @@ def test_changed_rule_settings_drop_signals_armed_under_the_old_ones(flow):
     edited = SimpleNamespace(**{**vars(flow.primary), "indicator_2_params": {
         **flow.primary.indicator_2_params, "min_peak": 70}})
     assert "primary_confirm" not in flow("2026-11-27 14:36", item("2026-11-27 14:21", False), m5, edited)
+
+
+def test_a_listed_signal_keeps_the_rsi_points_until_it_fails(flow):
+    # LIDER 24.12.2026: listed, but the RSI rule 0/25 three bars after the breakout
+    m5 = frame("2026-11-27 14:00", [10, 10, 10, 10, 10, 10])
+    flow("2026-11-27 14:31", item("2026-11-27 14:16"), m5)
+    later = item("2026-11-27 15:45", False, rsi=35.0, line=30.0)
+    row = later["rules_breakdown"][0]
+    row.update(score_impact=25.0, earned_score=0.0, break_bars_ago=3)
+    later["score"] = 20.0
+    held = flow("2026-11-27 16:00", later, m5)
+    assert held["score"] == 45.0
+    assert held["rules_breakdown"][0]["is_met"] and held["rules_breakdown"][0]["earned_score"] == 25.0
+    assert held["rules_breakdown"][0]["held_since"] == ts("2026-11-27 14:16")
+    assert not row["is_met"]  # the evaluation memo's row is not touched
+    failed = item("2026-11-27 16:05", False, rsi=10.0, line=30.0)
+    failed["rules_breakdown"][0].update(score_impact=25.0, earned_score=0.0)
+    failed["score"] = 20.0
+    out = flow("2026-11-27 16:20", failed, m5)
+    assert out["primary_confirm"]["failed_at"] and out["score"] == 20.0
+
+
+def test_the_daily_feed_logs_signal_confirmation_and_failure_once(flow):
+    before = frame("2026-11-27 11:50", [10, 10, 10, 10, 10, 10.5, 10])
+    flow("2026-11-27 14:31", item("2026-11-27 14:16"), before)
+    after = pd.concat([before, frame("2026-11-27 14:00", [10, 10, 10, 10.5, 10.5])])
+    flow("2026-11-27 14:41", item("2026-11-27 14:26"), after)
+    flow("2026-11-27 14:46", item("2026-11-27 14:31"), after)  # nothing new
+    flow("2026-11-27 16:05", item("2026-11-27 15:50", False, rsi=10.0, line=30.0), after)
+    log = flow.store[ms.SIGNAL_EVENTS_KEY.format(day="2026-11-27")]
+    assert [e["kind"] for e in log] == ["signal", "confirmed", "failed"]
+    assert log[0]["at"] == ts("2026-11-27 14:16") and log[0]["signal_price"] == 10.0
+    assert log[1]["at"] == ts("2026-11-27 14:20")  # end of the 14:15 bar, not the scan
+    assert log[2]["reason"] == "rsi"
+
+
+def test_a_missing_daily_feed_is_rebuilt_from_the_armed_signals():
+    settings = ms.ConfirmSettings(length=3, timeframe="5m")
+    state = {"A": {"signal_at": ts("2026-11-27 14:16"), "rsi_price": 5.0, "confirmed_at": ts("2026-11-27 14:41"),
+                   "confirm_bar": "2026-11-27T14:35:00+03:00", "confirm_close": 5.1},
+             "B": {"signal_at": ts("2026-11-26 17:00"), "failed_at": ts("2026-11-27 11:00"), "fail_reason": "price"}}
+    events = ms.events_from_state(state, settings, "2026-11-27")
+    assert sorted((e["symbol"], e["kind"]) for e in events) == [("A", "confirmed"), ("A", "signal"), ("B", "failed")]
+    assert next(e for e in events if e["kind"] == "confirmed")["at"] == ts("2026-11-27 14:40")
 
 
 def test_without_a_primary_filter_nothing_passes_and_no_market_wide_flag():

@@ -520,7 +520,7 @@ def test_signal_failure_needs_rsi_back_under_the_line_beyond_the_early_signal_ga
 
     # ISCTR 25.11: RSI 21.81 under a line at 30.17 -> failed
     assert signal_failure(row(current_value=21.81, target_value=30.17), primary) == {
-        "fail_rsi": 21.81, "fail_line": 30.17, "fail_gap": 8.36}
+        "fail_reason": "rsi", "fail_rsi": 21.81, "fail_line": 30.17, "fail_gap": 8.36}
     assert signal_failure(row(current_value=27.0, target_value=30.0), primary) is None  # retest within 5 points
     assert signal_failure(row(current_value=54.0, target_value=17.0, break_bars_ago=5), primary) is None  # old breakout, still above
     assert signal_failure(row(is_met=True, current_value=20.0, target_value=30.0), primary) is None
@@ -528,3 +528,27 @@ def test_signal_failure_needs_rsi_back_under_the_line_beyond_the_early_signal_ga
     # MASFN 27.11: the stock rallied (RSI 26 -> 47) and the redrawn line jumped to 53: not a failure
     assert signal_failure(row(current_value=47.35, target_value=53.0), primary, signal_rsi=26.47) is None
     assert signal_failure(row(current_value=21.81, target_value=30.17), primary, signal_rsi=29.0) is not None
+
+
+def test_a_signal_fails_when_the_price_drops_under_the_signal_price():
+    from types import SimpleNamespace
+    from app.services.market_service import signal_failure
+    primary = SimpleNamespace(indicator_2_params={"near_gap": 5})
+    # GATEG 23.12: signal at 80.00, price 69.10, RSI only 2.74 under the redrawn line
+    rows = [{"is_primary_filter": True, "is_met": False, "break_bars_ago": None,
+             "current_value": 20.89, "target_value": 23.63}]
+    assert signal_failure(rows, primary, 30.0, price=69.1, signal_price=80.0, drop_pct=5.0) == {
+        "fail_reason": "price", "fail_price": 69.1, "fail_drop": 13.63}
+    assert signal_failure(rows, primary, 30.0, price=69.1, signal_price=80.0, drop_pct=0.0) is None  # switched off
+    assert signal_failure(rows, primary, 30.0, price=76.5, signal_price=80.0, drop_pct=5.0) is None  # -4.4 %
+    # also while the breakout itself is still valid
+    valid = [{"is_primary_filter": True, "is_met": True}]
+    assert signal_failure(valid, primary, price=76.0, signal_price=80.0, drop_pct=5.0)["fail_reason"] == "price"
+
+
+def test_fail_drop_setting_defaults_to_five_percent():
+    from types import SimpleNamespace
+    from app.services.market_service import confirm_settings
+    assert confirm_settings(SimpleNamespace(indicator_2_params={"confirm_ma_length": 20})).fail_drop_pct == 5.0
+    assert confirm_settings(SimpleNamespace(indicator_2_params={"confirm_ma_length": 20, "fail_drop_pct": 0})).fail_drop_pct == 0.0
+    assert confirm_settings(SimpleNamespace(indicator_2_params={"confirm_ma_length": 20, "fail_drop_pct": 80})).fail_drop_pct == 50.0
