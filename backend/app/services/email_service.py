@@ -27,15 +27,31 @@ class EmailService:
     def is_configured(self) -> bool:
         return bool(self.sender_email and self.sender_password)
 
-    def _send_sync_email(self, to_email: str, subject: str, body: str) -> None:
+    @property
+    def sender_domain(self) -> str:
+        return self.sender_email.rpartition("@")[2] or "localhost"
+
+    def _send_sync_email(
+        self, to_email: str, subject: str, body: str, text: Optional[str] = None,
+        message_id: Optional[str] = None, in_reply_to: Optional[str] = None,
+    ) -> bool:
+        """Sends one message; True when the SMTP server accepted it. `in_reply_to` threads it
+        under an earlier message (In-Reply-To + References, with the same subject)."""
         if not self.is_configured:
             logger.info("SMTP is not configured; skipping email to %s", to_email)
-            return
+            return False
 
         msg = MIMEMultipart("alternative")
         msg["From"] = f"{settings.PROJECT_NAME} <{self.sender_email}>"
         msg["To"] = to_email
         msg["Subject"] = subject
+        if message_id:
+            msg["Message-ID"] = message_id
+        if in_reply_to:
+            msg["In-Reply-To"] = in_reply_to
+            msg["References"] = in_reply_to
+        if text:  # plain-text part first: clients prefer the last alternative they can show
+            msg.attach(MIMEText(text, "plain", "utf-8"))
         msg.attach(MIMEText(body, "html", "utf-8"))
 
         try:
@@ -49,11 +65,18 @@ class EmailService:
                     server.login(self.sender_email, self.sender_password)
                     server.send_message(msg)
             logger.info("Email sent to %s", to_email)
+            return True
         except Exception as e:
             logger.error("Email delivery failed (%s): %s", to_email, e)
+            return False
 
     async def send_email(self, to_email: str, subject: str, body: str) -> None:
         await asyncio.to_thread(self._send_sync_email, to_email, subject, body)
 
-    async def send_alert_email(self, to_email: str, subject: str, body: str) -> None:
-        await self.send_email(to_email, subject, body)
+    async def send_alert_email(
+        self, to_email: str, subject: str, body: str, text: Optional[str] = None,
+        message_id: Optional[str] = None, in_reply_to: Optional[str] = None,
+    ) -> bool:
+        return await asyncio.to_thread(
+            self._send_sync_email, to_email, subject, body, text, message_id, in_reply_to
+        )

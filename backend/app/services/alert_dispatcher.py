@@ -1,20 +1,23 @@
 """Turns a market overview into user notifications.
 
-Two sources:
+Three sources:
   * System alerts: every active user is told when a stock passes the primary (RSI) filter.
+  * Failed signals: a stock that passed fails later in its window (`primary_failed`), told once.
   * Custom alerts: a user subscribed to (symbol, rule) and that rule is met for the symbol.
 
 Duplicate suppression is handled by NotificationService cooldowns (per user/symbol/rule).
+E-mails of one day go into a single conversation per user (`NotificationService`).
 """
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.market_hours import now_tr_naive
+from app.core.market_hours import TR_TZ, now_tr_naive
 from app.models.alert import UserCustomAlert
 from app.models.rule import Rule
 from app.models.user import User
@@ -34,6 +37,87 @@ TIMEFRAME_LONG_LABELS = {
 def _tf_label(tf: str | None) -> str:
     tf = (tf or "").lower()
     return TIMEFRAME_LONG_LABELS.get(tf, f"{tf.upper()} periyotluk")
+
+
+def format_tl(value: float | None) -> str | None:
+    """₺45,3 mn / ₺1,2 mr, Turkish style."""
+    if not value:
+        return None
+    for unit, size in (("mr", 1e9), ("mn", 1e6), ("bin", 1e3)):
+        if value >= size:
+            return f"₺{value / size:.1f}".replace(".", ",") + f" {unit}"
+    return f"₺{value:.0f}"
+
+
+def turnover_note(item: dict[str, Any]) -> str:
+    """Traded value as information (not a rule): "Günlük işlem hacmi ₺45,3 mn (3 aylık ort. ₺60,1 mn)"."""
+    today, avg = format_tl(item.get("turnover_today")), format_tl(item.get("turnover_avg"))
+    if not today and not avg:
+        return ""
+    if today and avg:
+        return f". Günlük işlem hacmi {today} (3 aylık ort. {avg})"
+    return f". Günlük işlem hacmi {today}" if today else f". 3 aylık ort. işlem hacmi {avg}"
+
+
+def tr_num(value: float) -> str:
+    """13,63 (two decimals, Turkish decimal comma)."""
+    return f"{value:.2f}".replace(".", ",")
+
+
+def tl_price(value: float | None) -> str:
+    """₺1.309,50, Turkish style."""
+    if value is None:
+        return "—"
+    return "₺" + f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def _bar_time(iso: str | None) -> str:
+    if not iso:
+        return "—"
+    try:
+        return datetime.fromisoformat(iso).astimezone(TR_TZ).strftime("%H:%M")
+    except ValueError:
+        return "—"
+
+
+def pass_facts(item: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Value boxes of the "ana filtre geçti" e-mail: signal price, confirming bar, traded value."""
+    c = item.get("primary_confirm") or {}
+    facts = [("Sinyal fiyatı", tl_price(c.get("rsi_price") or item.get("current_price")), "signal")]
+    if c.get("confirm_close") is not None:
+        facts.append(("Teyit mumu", f"{_bar_time(c.get('confirm_bar'))} · {tl_price(c['confirm_close'])}", "good"))
+    else:
+        facts.append(("Güncel fiyat", tl_price(item.get("current_price")), "plain"))
+    turnover = format_tl(item.get("turnover_today"))
+    if turnover:
+        facts.append(("Günlük işlem hacmi", turnover, "plain"))
+    return facts
+
+
+def failure_facts(item: dict[str, Any]) -> list[tuple[str, str, str]]:
+    """Value boxes of the "sinyal bozuldu" e-mail: signal price, current price, change."""
+    c = item.get("primary_confirm") or {}
+    signal, now = c.get("rsi_price"), item.get("current_price")
+    facts = [("Sinyal fiyatı", tl_price(signal), "signal"), ("Güncel fiyat", tl_price(now), "bad")]
+    if signal and now:
+        change = (now / signal - 1) * 100
+        sign = "−" if change < 0 else "+"
+        facts.append(("Değişim", f"{sign}%{abs(change):.2f}".replace(".", ","), "bad" if change < 0 else "good"))
+    return facts
+
+
+def failure_message(item: dict[str, Any]) -> str:
+    """Why a stock that passed the primary filter dropped out again."""
+    c = item.get("primary_confirm") or {}
+    if c.get("fail_reason") == "price" and c.get("fail_drop") is not None:
+        reason = f"fiyat sinyal fiyatının %{tr_num(c['fail_drop'])} altına indi"
+    elif c.get("fail_rsi") is not None and c.get("fail_line") is not None:
+        reason = f"RSI ({tr_num(c['fail_rsi'])}) trend çizgisinin ({tr_num(c['fail_line'])}) altına döndü"
+    else:
+        reason = "RSI trend çizgisinin altına döndü"
+    signal = f"Sinyal fiyatı: {tl_price(c['rsi_price'])}, " if c.get("rsi_price") else ""
+    return (f"{item['symbol']} hissesinde ana filtre sinyali bozuldu: {reason}. "
+            f"{signal}güncel fiyat: {tl_price(item['current_price'])}. Hisse ana filtre listesinden çıktı.")
 
 
 @dataclass(frozen=True)
@@ -79,11 +163,12 @@ async def dispatch_alerts(db: AsyncSession, overview: dict[str, Any], rules: lis
             msg = (
                 f"{item['symbol']} hissesi {_tf_label(primary.timeframe)} grafikte "
                 f"'{primary.name}' koşulunu sağladı"
-                + (f"; ardından 5 dk mum ₺{confirm['confirm_close']:.2f} ile {confirm['label']} ortalamasının "
-                   f"(₺{confirm['confirm_average']:.2f}) üstünde kapandı"
+                + (f"; ardından 5 dk mum {tl_price(confirm['confirm_close'])} ile {confirm['label']} ortalamasının "
+                   f"({tl_price(confirm['confirm_average'])}) üstünde kapandı"
                    if confirm and confirm.get("confirm_close") is not None and confirm.get("confirm_average") is not None
                    else "")
-                + f". Güncel fiyat: ₺{item['current_price']:.2f}"
+                + f". Güncel fiyat: {tl_price(item['current_price'])}"
+                + turnover_note(item)
                 + (f". Not: piyasa geneli kırılım, aynı anda {market_wide['rsi_signals']} hisse sinyal verdi"
                    + (f"; hisse son {market_wide['sessions']} seansta BIST 100'e göre "
                       f"{item['rel_strength']:+.2f} puan" if item.get("rel_strength") is not None else "")
@@ -100,11 +185,42 @@ async def dispatch_alerts(db: AsyncSession, overview: dict[str, Any], rules: lis
                         timeframe=primary.timeframe,
                         # with the second step one signal per arming window, not one per candle
                         cooldown_seconds=item.get("signal_ttl"),
+                        email_title=f"{item['symbol']} · ana filtre geçti",
+                        email_badge="ana filtre geçti",
+                        email_tone="passed",
+                        email_facts=pass_facts(item),
                     ):
                         sent += 1
                 except Exception as e:
                     await db.rollback()
                     logger.warning("System alert %s -> user %s failed: %s", item["symbol"], user_id, e)
+
+        # 1b) A signal that was alerted and then failed: told once per armed signal
+        for item in overview.get("primary_failed", []):
+            confirm = item.get("primary_confirm") or {}
+            if not confirm.get("confirmed_at") or not confirm.get("failed_at"):
+                continue  # failed while still waiting: no pass alert went out, nothing to take back
+            msg = failure_message(item)
+            for user_id, email in active_users:
+                try:
+                    if await service.trigger_notification(
+                        user_id=user_id,
+                        symbol=item["symbol"],
+                        message=msg,
+                        rule_id=primary.id,
+                        user_email=email,
+                        timeframe=primary.timeframe,
+                        cooldown_seconds=item.get("signal_ttl"),
+                        cooldown_tag=f"failed:{int(confirm.get('armed_at') or 0)}",
+                        email_title=f"{item['symbol']} · sinyal bozuldu",
+                        email_badge="sinyal bozuldu",
+                        email_tone="failed",
+                        email_facts=failure_facts(item),
+                    ):
+                        sent += 1
+                except Exception as e:
+                    await db.rollback()
+                    logger.warning("Failure alert %s -> user %s failed: %s", item["symbol"], user_id, e)
 
     # 2) User custom alerts
     items_by_symbol = {i["symbol"]: i for i in overview.get("items", [])}
@@ -127,7 +243,7 @@ async def dispatch_alerts(db: AsyncSession, overview: dict[str, Any], rules: lis
 
         msg = (
             f"Takip ettiğiniz {symbol} hissesinde '{rule.name}' kuralı sağlandı. "
-            f"Güncel fiyat: ₺{item['current_price']:.2f}"
+            f"Güncel fiyat: {tl_price(item['current_price'])}"
         )
         try:
             notification = await service.trigger_notification(
@@ -137,6 +253,10 @@ async def dispatch_alerts(db: AsyncSession, overview: dict[str, Any], rules: lis
                 rule_id=rule.id,
                 user_email=email,
                 timeframe=alert_tf or rule.timeframe,
+                email_title=f"{symbol} · alarm: {rule.name}",
+                email_badge="alarm",
+                email_facts=[("Güncel fiyat", tl_price(item.get("current_price")), "plain"),
+                             ("Güven skoru", f"{float(item.get('score') or 0):.1f}", "signal")],
             )
             if notification:
                 await db.execute(
