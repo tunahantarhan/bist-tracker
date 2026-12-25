@@ -13,8 +13,10 @@ from app.services.market_service import (
     FALLBACK_UNIVERSE,
     get_overview,
     get_symbol_detail,
+    SPARKLINE_MAX_SYMBOLS,
     invalidate_market_caches,
     public_overview,
+    recent_closes,
 )
 
 router = APIRouter(prefix="/market", tags=["Market"])
@@ -118,6 +120,15 @@ async def update_universe(symbols: list[str], db: AsyncSession = Depends(get_db)
 async def get_market_overview(db: AsyncSession = Depends(get_db)):
     """Scored snapshot of the active universe (stale-while-revalidate; see market_service)."""
     return public_overview(await get_overview(db))
+
+
+@router.get("/closes")
+async def get_recent_closes(symbols: str = Query(..., max_length=1200)):
+    """Last 30 daily closes for a comma-separated list of symbols (watchlist sparklines)."""
+    clean = list(dict.fromkeys(_clean_symbol(s) for s in symbols.split(",") if s.strip()))
+    if len(clean) > SPARKLINE_MAX_SYMBOLS:
+        raise HTTPException(status_code=400, detail=f"En fazla {SPARKLINE_MAX_SYMBOLS} hisse istenebilir")
+    return {"closes": await recent_closes(clean)}
 
 
 # Must stay last: catches /market/{symbol}

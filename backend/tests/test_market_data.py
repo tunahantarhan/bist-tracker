@@ -552,3 +552,25 @@ def test_fail_drop_setting_defaults_to_five_percent():
     assert confirm_settings(SimpleNamespace(indicator_2_params={"confirm_ma_length": 20})).fail_drop_pct == 5.0
     assert confirm_settings(SimpleNamespace(indicator_2_params={"confirm_ma_length": 20, "fail_drop_pct": 0})).fail_drop_pct == 0.0
     assert confirm_settings(SimpleNamespace(indicator_2_params={"confirm_ma_length": 20, "fail_drop_pct": 80})).fail_drop_pct == 50.0
+
+
+def test_recent_closes_reads_the_daily_masters(monkeypatch):
+    from app.services import market_service
+
+    calls = []
+
+    async def fake_fetch(symbol, interval="1d", period=None, live=True):
+        calls.append((symbol, interval))
+        if symbol == "BAD":
+            raise RuntimeError("no data")
+        if symbol == "EMPTY":
+            return pd.DataFrame()
+        closes = [float(i) for i in range(1, 41)] + [np.nan]
+        return pd.DataFrame({"Close": closes})
+
+    monkeypatch.setattr(market_service.provider, "fetch_historical_data", fake_fetch)
+    out = asyncio.run(market_service.recent_closes(["THYAO", "BAD", "EMPTY"], sessions=30))
+
+    assert out["THYAO"] == [float(i) for i in range(11, 41)]
+    assert out["BAD"] == [] and out["EMPTY"] == []
+    assert all(interval == "1d" for _, interval in calls)

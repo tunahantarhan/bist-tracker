@@ -309,6 +309,31 @@ def _signal_order(market_wide: dict[str, Any] | None):
     return lambda x: x["score"]
 
 
+SPARKLINE_SESSIONS = 30
+SPARKLINE_MAX_SYMBOLS = 100
+
+
+async def recent_closes(symbols: Sequence[str], sessions: int = SPARKLINE_SESSIONS) -> dict[str, list[float]]:
+    """Last `sessions` daily closes per symbol (the profile's watchlist sparklines). Read from the
+    daily candle masters the scan already keeps (memory, then Redis), so listed stocks cost no
+    Yahoo call; a symbol outside the universe is fetched once through the gateway."""
+    sem = asyncio.Semaphore(SCAN_CONCURRENCY)
+
+    async def one(sym: str) -> tuple[str, list[float]]:
+        async with sem:
+            try:
+                daily = await provider.fetch_historical_data(symbol=sym, interval="1d", period=EVALUATION_PERIODS["1d"])
+            except Exception as e:
+                logger.debug("Daily closes %s unavailable: %s", sym, e)
+                return sym, []
+        if daily is None or daily.empty:
+            return sym, []
+        closes = daily["Close"].astype(float).dropna().tail(sessions)
+        return sym, [round(float(c), 4) for c in closes]
+
+    return dict(await asyncio.gather(*(one(s) for s in symbols)))
+
+
 async def index_session_return() -> float | None:
     try:
         daily = await provider.fetch_historical_data(symbol=INDEX_SYMBOL, interval="1d", period=EVALUATION_PERIODS["1d"])
