@@ -293,6 +293,24 @@ class RuleEngine:
         else:
             raise ValueError(f"Unsupported indicator type: {indicator}")
 
+    # Two indicator values closer than this (relative) are equal: the same value computed over a
+    # different number of bars differs in the last digits (Stoch RSI K and D both pinned at 100
+    # came out 100.0000000001 vs 99.9999999999), which flipped "K > D" between the overview
+    # and the detail page
+    COMPARE_TOLERANCE = 1e-9
+
+    @classmethod
+    def _tolerance(cls, a: float, b: float) -> float:
+        return cls.COMPARE_TOLERANCE * max(1.0, abs(a), abs(b))
+
+    @classmethod
+    def _greater(cls, a: float, b: float) -> bool:
+        return a - b > cls._tolerance(a, b)
+
+    @classmethod
+    def _greater_or_equal(cls, a: float, b: float) -> bool:
+        return a - b >= -cls._tolerance(a, b)
+
     @classmethod
     def evaluate_single_rule(cls, df: pd.DataFrame, rule: Any) -> Tuple[bool, float, float, Dict[str, Any]]:
         extra_meta: Dict[str, Any] = {}
@@ -323,21 +341,22 @@ class RuleEngine:
 
         cond = rule.condition
         is_met = False
+        gt, ge = cls._greater, cls._greater_or_equal
 
         if cond == ">":
-            is_met = curr_1 > curr_2
+            is_met = gt(curr_1, curr_2)
         elif cond == "<":
-            is_met = curr_1 < curr_2
+            is_met = gt(curr_2, curr_1)
         elif cond == ">=":
-            is_met = curr_1 >= curr_2
+            is_met = ge(curr_1, curr_2)
         elif cond == "<=":
-            is_met = curr_1 <= curr_2
+            is_met = ge(curr_2, curr_1)
         elif cond == "==":
             is_met = round(curr_1, 2) == round(curr_2, 2)
         elif cond == "crosses_above":
-            is_met = (prev_1 <= prev_2) and (curr_1 > curr_2)
+            is_met = ge(prev_2, prev_1) and gt(curr_1, curr_2)
         elif cond == "crosses_below":
-            is_met = (prev_1 >= prev_2) and (curr_1 < curr_2)
+            is_met = ge(prev_1, prev_2) and gt(curr_2, curr_1)
         else:
             raise ValueError(f"Unsupported condition operator: {cond}")
 

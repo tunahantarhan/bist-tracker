@@ -150,3 +150,24 @@ def test_breakout_needs_a_high_enough_main_peak_and_must_be_fresh():
 def test_breakout_above_the_bottom_region_does_not_count():
     sig = RuleEngine.trendline_signal(_rsi(BASE + [(46, 22), (47, 30), (48, 33)]), {"max_trend_end": 25})
     assert not sig["checks"]["low_break"] and not sig["valid"]
+
+
+def test_comparisons_ignore_floating_point_noise():
+    """Stoch RSI K and D both pinned at 100 are equal, whichever bar count produced them."""
+    noise = 100.0 + 1e-11
+    assert not RuleEngine._greater(noise, 100.0)
+    assert not RuleEngine._greater(100.0, noise)
+    assert RuleEngine._greater_or_equal(100.0, noise) and RuleEngine._greater_or_equal(noise, 100.0)
+    assert RuleEngine._greater(100.01, 100.0)  # a real difference still counts
+    assert RuleEngine._greater(0.0001, 0.0)
+
+
+def test_indicator_rule_is_not_met_when_both_sides_are_equal(monkeypatch):
+    k = pd.Series([90.0, 100.0 + 1e-11])
+    d = pd.Series([95.0, 100.0 - 1e-11])
+    series = {"STOCH_RSI_K": k, "STOCH_RSI_D": d}
+    monkeypatch.setattr(RuleEngine, "get_indicator_series", classmethod(lambda cls, df, ind, params: series[ind]))
+    rule = _rule(1, indicator_1="STOCH_RSI_K", indicator_2="STOCH_RSI_D")
+    assert RuleEngine.evaluate_single_rule(_closes([1, 2]), rule)[0] is False
+    cross = _rule(2, indicator_1="STOCH_RSI_K", indicator_2="STOCH_RSI_D", condition="crosses_above")
+    assert RuleEngine.evaluate_single_rule(_closes([1, 2]), cross)[0] is False
