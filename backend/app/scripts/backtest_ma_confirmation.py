@@ -7,13 +7,17 @@ this script reads the candle masters the live pipeline already holds in Redis (L
 
 1. RSI trendline signals on closed primary-timeframe bars (walk-forward, same definition
    as live scoring and the main backtest).
-2. For each new signal: the first closed 5m bar after the signal bar whose close is above
-   its N-bar SMA, until the close of the `window`-th next session (live default 1).
+   4h bars are built like the live ones (`session_four_hour_bars`: 14:00 and 18:00 edges on
+   the days the 5m master covers).
+2. For each new signal: the first 5m bar closing after the signal bar whose close clears its
+   N-bar SMA by `margin` percent, until the close of the `window`-th next session (live
+   defaults: MA(20), 0.2 %, 1 session). As live, bars of the opening auction never confirm
+   (`closed_bar_check`).
 3. Returns after 1 and 5 sessions from the RSI bar's close and from the confirming bar's
    close; confirmed vs unconfirmed signals.
 
     python -m app.scripts.backtest_ma_confirmation
-    python -m app.scripts.backtest_ma_confirmation --length 20 --window 1 --set min_peak=65
+    python -m app.scripts.backtest_ma_confirmation --length 20 --window 1 --margin 0 --set min_peak=65
 
 The sample is small (one month); read it as a first look, not a verdict.
 """
@@ -29,42 +33,47 @@ import pandas as pd
 from redis import asyncio as aioredis
 
 from app.core.config import settings
-from app.providers.yfinance_provider import L2_PREFIX, four_hour_labels, resample
+from app.providers.yfinance_provider import L2_PREFIX, four_hour_labels, session_four_hour_bars
 from app.scripts.backtest_primary_filter import CACHE_DIR, forward_metrics, load_universe_and_rule, onsets, peak_and_breakout
-from app.services.rule_engine import RuleEngine
+from app.services.market_service import CONFIRM_DEFAULTS, closed_bar_check
 
 
-def confirm_bar(m5: pd.DataFrame, after: pd.Timestamp, length: int, window: int) -> int | None:
-    """Position of the first 5m bar starting at/after `after` that closed above its SMA(length),
-    within `window` sessions after the signal's session (0 = same day)."""
-    close = m5["Close"].astype(float)
-    ma = RuleEngine.get_indicator_series(m5, "SMA", {"length": length})
-    days = m5.index.normalize()
-    sessions = days.unique()
+def confirm_bar(m5: pd.DataFrame, after: pd.Timestamp, length: int, window: int, margin: float) -> int | None:
+    """Position of the first 5m bar starting at/after `after` (so closing after it) that the live
+    check accepts (`closed_bar_check`: close over SMA(length) by `margin` %, not the opening
+    auction), within `window` sessions after the signal's session (0 = same day)."""
+    check = closed_bar_check(m5, length, last_forming=False,
+                             since=(after - pd.Timedelta(seconds=1)).isoformat(), margin_pct=margin)
+    hit = (check or {}).get("first_above")
+    if hit is None:
+        return None
+    sessions = m5.index.normalize().unique()
     k = sessions.searchsorted(after.normalize()) + window
     limit_day = sessions[min(k, len(sessions) - 1)]
-    start = m5.index.searchsorted(after)
-    c, a = close.to_numpy(dtype=float), ma.to_numpy(dtype=float)
-    for j in range(start, len(m5)):
-        if days[j] > limit_day:
-            break
-        if not np.isnan(a[j]) and c[j] > a[j]:
-            return j
-    return None
+    ts = pd.Timestamp(hit["bar"])
+    return int(m5.index.get_loc(ts)) if ts.normalize() <= limit_day else None
 
 
-def analyse(symbol: str, frames: dict, rule, length: int, window: int, since: pd.Timestamp, min_gap: int) -> list[dict]:
+def analyse(symbol: str, frames: dict, rule, length: int, window: int, margin: float,
+            since: pd.Timestamp, min_gap: int) -> list[dict]:
     hourly, m5, daily = frames.get("1h"), frames.get("5m"), frames.get("1d")
     if hourly is None or m5 is None or daily is None or len(m5) < length + 10:
         return []
-    frame = resample(hourly, "4h") if rule.timeframe == "4h" else hourly
+    four_hour = rule.timeframe == "4h"
+    if four_hour:
+        today = pd.Timestamp.now(tz=m5.index.tz).normalize()
+        frame = session_four_hour_bars(hourly, m5, daily, None, today)
+    else:
+        frame = hourly
     if len(frame) < rule.lookback + 40:
         return []
     close = frame["Close"].astype(float)
     pb = peak_and_breakout(close, rule)
     met = (pb["breakout"] & (pb["peak"] >= float(rule.params["min_peak"]))).to_numpy()
-    labels = four_hour_labels(hourly.index) if rule.timeframe == "4h" else hourly.index
-    last_hour = pd.Series(hourly.index, index=labels).groupby(level=0).last()
+    if four_hour:
+        m5_labels = four_hour_labels(m5.index, exact=True)
+    else:
+        last_hour = pd.Series(hourly.index, index=hourly.index).groupby(level=0).last()
     daily_n = daily.copy()
     daily_n.index = daily_n.index.normalize()
     bench = pd.Series(dtype=float)
@@ -74,11 +83,17 @@ def analyse(symbol: str, frames: dict, rule, length: int, window: int, since: pd
         ts = frame.index[i]
         if ts < since:
             continue  # no 5m history to confirm against
-        bar_end = last_hour.get(ts, ts) + pd.Timedelta(hours=1)
+        if four_hour:
+            nxt = int(np.searchsorted(m5_labels, ts, side="right"))  # first 5m bar of a later 4h bar
+            if nxt >= len(m5):
+                continue  # the signal bar has not closed yet
+            bar_end = m5.index[nxt]
+        else:
+            bar_end = last_hour.get(ts, ts) + pd.Timedelta(hours=1)
         entry = float(close.iloc[i])
         row = {"symbol": symbol, "time": ts.isoformat(), "stage": pb["stage"].iloc[i], "entry": entry,
                **{f"rsi_{k}": v for k, v in forward_metrics(ts, entry, daily_n, bench).items() if k.startswith("ret")}}
-        j = confirm_bar(m5, bar_end, length, window)
+        j = confirm_bar(m5, bar_end, length, window, margin)
         row["confirmed"] = j is not None
         if j is not None:
             cts, cprice = m5.index[j], float(m5["Close"].iloc[j])
@@ -102,6 +117,8 @@ async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--length", type=int, default=20, help="5m bars in the average")
     parser.add_argument("--window", type=int, default=1, help="sessions after the signal's session")
+    parser.add_argument("--margin", type=float, default=CONFIRM_DEFAULTS["confirm_ma_margin_pct"],
+                        help="percent the close must clear the average by")
     parser.add_argument("--min-gap-bars", type=int, default=2)
     parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
     args = parser.parse_args()
@@ -120,11 +137,11 @@ async def main() -> None:
     # skip the first day: the 5m average needs `length` bars of history
     since = starts[len(starts) // 2].normalize() + pd.Timedelta(days=1)
     print(f"Primary rule {rule.timeframe}, min_peak {rule.params['min_peak']:g}; {len(data)} symbols; "
-          f"5m MA({args.length}), window {args.window}; signals from {since:%Y-%m-%d}")
+          f"5m MA({args.length}) +{args.margin:g} %, window {args.window}; signals from {since:%Y-%m-%d}")
 
     rows = []
     for sym, frames in data.items():
-        rows.extend(await asyncio.to_thread(analyse, sym, frames, rule, args.length, args.window, since, args.min_gap_bars))
+        rows.extend(await asyncio.to_thread(analyse, sym, frames, rule, args.length, args.window, args.margin, since, args.min_gap_bars))
     df = pd.DataFrame(rows)
     if df.empty:
         raise SystemExit("No RSI signals in the period")
@@ -139,7 +156,7 @@ async def main() -> None:
         "confirmed_from_rsi_close": {h: stats(conf[f"rsi_ret_{h}d"]) for h in (1, 5)},
         "confirmed_from_confirm_bar": {h: stats(conf.get(f"ma_ret_{h}d", pd.Series(dtype=float))) for h in (1, 5)},
         "unconfirmed_from_rsi_close": {h: stats(unconf[f"rsi_ret_{h}d"]) for h in (1, 5)},
-        "meta": {"since": since.isoformat(), "length": args.length, "window": args.window, "rule": rule.__dict__},
+        "meta": {"since": since.isoformat(), "length": args.length, "window": args.window, "margin": args.margin, "rule": rule.__dict__},
     }
     df.to_csv(CACHE_DIR / "ma_confirmation_signals.csv", index=False)
     (CACHE_DIR / "ma_confirmation_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str))
