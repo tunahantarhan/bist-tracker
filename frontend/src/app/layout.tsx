@@ -10,6 +10,7 @@ const inter = localFont({
   src: "./fonts/InterVariable.woff2",
   weight: "100 900",
   display: "swap",
+  variable: "--font-inter",
 });
 // Tabular figures for prices, scores and codes (`font-data` utility)
 const jetbrainsMono = localFont({
@@ -17,6 +18,15 @@ const jetbrainsMono = localFont({
   weight: "100 800",
   display: "swap",
   variable: "--font-jetbrains-mono",
+});
+// Wordmark fallback where Gill Sans is not installed (Cabin follows Johnston / Gill's humanist
+// shapes); not preloaded, so Apple devices never download it
+const cabin = localFont({
+  src: "./fonts/CabinVariable.woff2",
+  weight: "400 700",
+  display: "swap",
+  variable: "--font-cabin",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -30,7 +40,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="tr" className={jetbrainsMono.variable} data-scroll-behavior="smooth">
+    <html lang="tr" className={`${inter.variable} ${jetbrainsMono.variable} ${cabin.variable}`} data-scroll-behavior="smooth">
       <body className={`${inter.className} antialiased bg-slate-950 text-slate-50 min-h-screen`}>
         <SessionGuard />
         {children}

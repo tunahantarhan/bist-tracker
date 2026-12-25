@@ -28,11 +28,11 @@ export function BrandLogo({ href = '/', size = 'md', suffix }: { href?: string; 
     <Link href={href} className="group inline-flex w-fit items-center gap-3" title="Ana sayfaya dön">
       <BrandMark className={`${size === 'sm' ? 'h-8 w-8' : 'h-10 w-10'} shrink-0 transition-transform group-hover:scale-105`} />
       <span className="flex flex-col leading-none">
-        <span className={`${size === 'sm' ? 'text-base' : 'text-lg'} font-bold tracking-tight text-slate-100 transition-colors group-hover:text-blue-300`}>
+        <span className={`${size === 'sm' ? 'text-base' : 'text-lg'} font-brand font-semibold tracking-normal text-slate-100 transition-colors group-hover:text-blue-300`}>
           {BRAND.name}
         </span>
         {suffix && (
-          <span className="mt-1 font-data text-[10px] uppercase tracking-[0.18em] text-slate-500">{suffix}</span>
+          <span className="mt-1 font-data text-[10px] uppercase tracking-[0.16em] text-slate-500">{suffix}</span>
         )}
       </span>
     </Link>
