@@ -120,7 +120,7 @@ export default function AdminLoginFlow() {
 
   const header = (
     <div className="space-y-4">
-      <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-data text-[11px] uppercase tracking-[0.14em] text-emerald-300">
+      <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 font-data text-[11px] uppercase tracking-[0.16em] text-emerald-300">
         <ShieldCheck className="h-3.5 w-3.5" /> Yönetici girişi
       </span>
       <StepIndicator step={step} />
@@ -311,7 +311,7 @@ function StepIndicator({ step }: { step: Step }) {
   const current = step === 'credentials' ? 0 : 1;
   const labels = ['Şifre', 'Doğrulama kodu'];
   return (
-    <div className="flex items-center gap-3 font-data text-[11px] uppercase tracking-wider">
+    <div className="flex items-center gap-3 font-data text-[11px] uppercase tracking-[0.16em]">
       {labels.map((label, i) => (
         <div key={label} className="flex items-center gap-3">
           {i > 0 && <span className={`h-px w-8 ${current >= i ? 'bg-emerald-500/60' : 'bg-slate-700'}`} />}

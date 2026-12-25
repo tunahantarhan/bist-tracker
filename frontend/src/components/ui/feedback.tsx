@@ -69,7 +69,7 @@ function ConfirmModal({ options, onResolve }: { options: ConfirmOptions; onResol
             <AlertTriangle className="h-5 w-5" />
           </span>
           <div className="min-w-0">
-            <h2 id="confirm-title" className="text-base font-semibold text-slate-100">
+            <h2 id="confirm-title" className="font-data text-sm font-semibold text-slate-100">
               {options.title}
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-400">{options.message}</p>

@@ -116,7 +116,7 @@ function PipelinePanel({ p }: { p: DataPipelineStats }) {
     <Panel>
       <PanelHeader
         icon={Server}
-        title="Veri hattı"
+        title="Veri Hattı"
         subtitle={p.scan_running ? `Tarama sürüyor · ${p.scan_progress.done}/${p.scan_progress.total}` : 'Yahoo Finance istek bütçesi ve önbellek'}
         accent={p.breaker_open ? 'amber' : 'blue'}
       />
@@ -247,7 +247,7 @@ export default function OverviewSection({
 
       <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1.2fr_1fr]">
         <Panel>
-          <PanelHeader icon={HeartPulse} title="Sistem sağlığı" subtitle="Otomatik kontroller" accent={issues ? 'amber' : 'emerald'} />
+          <PanelHeader icon={HeartPulse} title="Sistem Sağlığı" subtitle="Otomatik kontroller" accent={issues ? 'amber' : 'emerald'} />
           <ul className="divide-y divide-slate-800/60">
             {checks.map((c) => {
               const l = LEVEL[c.level];
@@ -257,7 +257,7 @@ export default function OverviewSection({
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className="text-sm font-medium text-slate-200">{c.label}</span>
-                      <span className={`font-data text-[10px] uppercase tracking-wider ${l.text}`}>{l.label}</span>
+                      <span className={`font-data text-[10px] uppercase tracking-[0.16em] ${l.text}`}>{l.label}</span>
                     </span>
                     <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">{c.detail}</span>
                   </span>
@@ -284,7 +284,7 @@ export default function OverviewSection({
         </Panel>
 
         <Panel>
-          <PanelHeader icon={UserPlus} title="Son kayıtlar" subtitle="En yeni 5 hesap" accent="blue" />
+          <PanelHeader icon={UserPlus} title="Son Kayıtlar" subtitle="En yeni 5 hesap" accent="blue" />
           {!usersLoaded ? (
             <div className="space-y-2 p-4">
               {Array.from({ length: 4 }, (_, i) => (

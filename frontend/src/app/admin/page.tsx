@@ -38,10 +38,10 @@ import { getAccessToken, isAdminSession } from '@/lib/auth';
 const noopSubscribe = () => () => {};
 
 const HEADINGS: Record<AdminSection, { title: string; subtitle: string }> = {
-  overview: { title: 'Genel bakış', subtitle: 'Platformun anlık durumu ve dikkat isteyen konular' },
-  rules: { title: 'Kural motoru', subtitle: 'Ana filtre, puanlama kuralları ve ağırlıklar' },
+  overview: { title: 'Genel Bakış', subtitle: 'Platformun anlık durumu ve dikkat isteyen konular' },
+  rules: { title: 'Kural Motoru', subtitle: 'Ana filtre, puanlama kuralları ve ağırlıklar' },
   users: { title: 'Kullanıcılar', subtitle: 'Paketler, hesap erişimi ve yönetici güvenliği' },
-  universe: { title: 'Hisse evreni', subtitle: 'Arka planda taranacak BIST hisseleri' },
+  universe: { title: 'Hisse Evreni', subtitle: 'Arka planda taranacak BIST hisseleri' },
 };
 
 function AdminConsole() {

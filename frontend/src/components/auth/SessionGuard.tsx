@@ -95,7 +95,7 @@ export default function SessionGuard() {
           <Clock className="h-7 w-7" />
         </div>
 
-        <h3 className="text-lg font-bold text-slate-100">
+        <h3 className="font-data text-base font-semibold text-slate-100">
           Oturum Süreniz Doldu
         </h3>
         <p className="mt-2 text-xs text-slate-400 leading-relaxed">

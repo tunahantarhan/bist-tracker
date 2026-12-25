@@ -91,7 +91,7 @@ const FAQ = [
 
 function SectionLabel({ index, children }: { index: string; children: React.ReactNode }) {
   return (
-    <p className="flex items-center gap-3 font-data text-[11px] uppercase tracking-[0.18em] text-blue-400">
+    <p className="flex items-center gap-3 font-data text-[11px] uppercase tracking-[0.16em] text-blue-400">
       <span className="text-slate-600">{index}</span>
       <span className="h-px w-6 bg-slate-700" />
       {children}
@@ -121,7 +121,7 @@ export default function LandingPage() {
 
           <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pb-20 pt-16 sm:px-6 lg:grid-cols-[1.15fr_1fr] lg:pb-28 lg:pt-24">
             <div className="space-y-8">
-              <p className="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/60 px-3 py-1 font-data text-[11px] uppercase tracking-[0.14em] text-slate-400">
+              <p className="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-900/60 px-3 py-1 font-data text-[11px] uppercase tracking-[0.16em] text-slate-400">
                 <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
                 Borsa İstanbul · kural tabanlı tarama
               </p>

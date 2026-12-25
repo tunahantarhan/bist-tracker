@@ -286,7 +286,7 @@ export default function UsersSection({
       <InvitePanel onInvite={onInvite} />
 
       <Panel>
-        <PanelHeader icon={Users} title="Kullanıcı listesi" subtitle="Paket, erişim ve güvenlik durumu" accent="emerald" count={visible.length} />
+        <PanelHeader icon={Users} title="Kullanıcı Listesi" subtitle="Paket, erişim ve güvenlik durumu" accent="emerald" count={visible.length} />
 
         <div className="flex flex-col gap-3 border-b border-slate-800/80 p-4 md:flex-row md:items-center md:justify-between">
           <div role="tablist" className="flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-[#0d1118] p-0.5">
@@ -360,7 +360,7 @@ export default function UsersSection({
             <div className="hidden overflow-x-auto md:block">
               <table className="w-full min-w-[820px] text-left text-sm">
                 <thead>
-                  <tr className="border-b border-slate-800/80 font-data text-[10px] uppercase tracking-[0.14em] text-slate-500">
+                  <tr className="border-b border-slate-800/80 font-data text-[10px] uppercase tracking-[0.16em] text-slate-500">
                     <th className="px-4 py-3 font-normal">Kullanıcı</th>
                     <th className="px-4 py-3 font-normal">Rol ve güvenlik</th>
                     <th className="px-4 py-3 font-normal">Paket</th>

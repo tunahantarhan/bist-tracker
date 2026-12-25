@@ -47,7 +47,7 @@ export default function UniverseSection({
       <Panel>
         <PanelHeader
           icon={Database}
-          title="Taranan hisseler"
+          title="Taranan Hisseler"
           subtitle="Seçili hisseler her taramada skorlanır ve bildirim üretebilir"
           accent="amber"
           right={

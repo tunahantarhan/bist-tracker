@@ -33,7 +33,7 @@ export default function LegalPage() {
       <SiteHeader />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-14 sm:px-6 lg:py-20">
         <div className="max-w-3xl">
-          <p className="font-data text-[11px] uppercase tracking-[0.18em] text-blue-400">Yasal bilgilendirme</p>
+          <p className="font-data text-[11px] uppercase tracking-[0.16em] text-blue-400">Yasal bilgilendirme</p>
           <h1 className="mt-3 text-4xl font-bold tracking-tight text-slate-50">Kurallar, sınırlar ve verileriniz</h1>
           <p className="mt-4 font-data text-xs text-slate-500">Son güncelleme: {LAST_UPDATED}</p>
         </div>

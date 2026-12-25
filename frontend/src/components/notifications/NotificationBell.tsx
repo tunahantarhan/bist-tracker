@@ -265,7 +265,7 @@ export default function NotificationBell() {
           <div className="flex items-center justify-between border-b border-slate-800/80 bg-[#161b26] px-4 py-3">
             <div className="flex items-center gap-2">
               <Bell className="h-4 w-4 text-blue-400" />
-              <h3 className="text-sm font-semibold text-slate-100">Bildirimler</h3>
+              <h3 className="font-data text-[13px] font-semibold text-slate-100">Bildirimler</h3>
               {unreadCount > 0 && (
                 <span className="rounded-full border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 font-data text-[10px] font-semibold text-blue-300">
                   {unreadCount} yeni
@@ -346,7 +346,7 @@ export default function NotificationBell() {
             ) : (
               groups.map((g) => (
                 <div key={g.label}>
-                  <div className="sticky top-0 z-10 border-b border-slate-800/60 bg-[#12161f]/95 px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-500 backdrop-blur">
+                  <div className="sticky top-0 z-10 border-b border-slate-800/60 bg-[#12161f]/95 px-4 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500 backdrop-blur">
                     {g.label}
                   </div>
                   <div className="divide-y divide-slate-800/50">
@@ -378,7 +378,7 @@ export default function NotificationBell() {
                               <span className={`font-data text-sm font-semibold ${unread ? 'text-slate-50' : 'text-slate-300'}`}>
                                 {n.symbol || 'BIST'}
                               </span>
-                              <span className={`rounded border px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide ${accent.badge}`}>
+                              <span className={`rounded border px-1.5 py-px text-[10px] font-semibold uppercase tracking-[0.16em] ${accent.badge}`}>
                                 {p.isCustom ? 'Kişisel' : 'Sistem'}
                               </span>
                               {p.price && (
