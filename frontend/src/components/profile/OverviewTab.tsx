@@ -11,8 +11,8 @@ const ROWS_COLLAPSED = 8;
 
 // ---- Watchlist ------------------------------------------------------------
 
-/** 0–100 band of the score tiers (same edges as ScoreGauge) */
-const SCORE_BANDS = ['bg-red-500/35', 'bg-orange-500/35', 'bg-cyan-500/35', 'bg-emerald-500/35'];
+/** 0–100 band of the score tiers: the ScoreGauge colors at the middle of each quarter */
+const SCORE_BANDS = [12.5, 37.5, 62.5, 87.5].map((mid) => getScoreTier(mid).color);
 
 interface Scored {
   symbol: string;
@@ -186,8 +186,8 @@ function ScoreMap({ items, active, onHover }: { items: Scored[]; active: string 
         })}
       </div>
       <div className="mt-1 flex h-1.5 overflow-hidden rounded-full">
-        {SCORE_BANDS.map((cls) => (
-          <span key={cls} className={`flex-1 ${cls}`} />
+        {SCORE_BANDS.map((color) => (
+          <span key={color} className="flex-1 opacity-40" style={{ background: color }} />
         ))}
       </div>
       <div className="mt-1.5 flex justify-between font-data text-[10px] text-slate-600">

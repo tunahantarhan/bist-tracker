@@ -9,7 +9,8 @@ interface ScoreGaugeProps {
   className?: string;
 }
 
-// Colors and glow effects for different score tiers
+// Colors and glow effects for different score tiers: one warm-to-green ramp (crimson, orange,
+// green, deep emerald), so a higher score always reads as "greener" without a hue jump
 export const getScoreTier = (score: number) => {
   if (score <= 0) {
     return {
@@ -20,8 +21,8 @@ export const getScoreTier = (score: number) => {
   }
   if (score <= 25) {
     return {
-      color: '#ef4444',       // Rose / Red 500
-      glow: 'rgba(239, 68, 68, 0.25)',
+      color: '#f43f5e',       // Rose 500 (crimson)
+      glow: 'rgba(244, 63, 94, 0.25)',
       label: 'ZAYIF',
     };
   }
@@ -34,14 +35,14 @@ export const getScoreTier = (score: number) => {
   }
   if (score <= 75) {
     return {
-      color: '#06b6d4',       // Cyan 500
-      glow: 'rgba(6, 182, 212, 0.25)',
+      color: '#4ade80',       // Green 400
+      glow: 'rgba(74, 222, 128, 0.22)',
       label: 'GÜÇLÜ',
     };
   }
   return {
-    color: '#10b981',         // Emerald 400
-    glow: 'rgba(16, 185, 129, 0.35)',
+    color: '#10b981',         // Emerald 500, deeper than the tier below
+    glow: 'rgba(16, 185, 129, 0.4)',
     label: 'MÜKEMMEL',
   };
 };
