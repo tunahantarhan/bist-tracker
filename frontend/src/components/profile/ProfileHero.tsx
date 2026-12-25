@@ -1,37 +1,10 @@
-import type { LucideIcon } from 'lucide-react';
-import { Bell, BellRing, CalendarDays, Clock, MailCheck, MailWarning, ShieldCheck, Star, Zap } from 'lucide-react';
+import { MailCheck } from 'lucide-react';
 import type { UserProfile } from '@/services/api';
-import { Eyebrow } from '@/components/dashboard/Panel';
 import { formatDate, relativeTime } from '@/lib/time';
-
-const GRID_BG = {
-  backgroundImage:
-    'linear-gradient(to right, rgb(30 41 59 / 0.45) 1px, transparent 1px), linear-gradient(to bottom, rgb(30 41 59 / 0.45) 1px, transparent 1px)',
-  backgroundSize: '32px 32px',
-  maskImage: 'radial-gradient(ellipse 70% 90% at 15% 0%, black 25%, transparent 75%)',
-  WebkitMaskImage: 'radial-gradient(ellipse 70% 90% at 15% 0%, black 25%, transparent 75%)',
-} as const;
-
-export const TIER_LABEL: Record<string, string> = { FREE: 'Ücretsiz', STANDARD: 'Standart', PREMIUM: 'Premium' };
 
 export function initialsOf(profile: Pick<UserProfile, 'first_name' | 'last_name' | 'email'>): string {
   const text = `${profile.first_name?.[0] ?? ''}${profile.last_name?.[0] ?? ''}`;
   return (text || profile.email[0]).toLocaleUpperCase('tr-TR');
-}
-
-function Badge({ icon: Icon, children, tone }: { icon: LucideIcon; children: React.ReactNode; tone: 'blue' | 'emerald' | 'amber' | 'slate' }) {
-  const cls = {
-    blue: 'border-blue-500/30 bg-blue-500/10 text-blue-300',
-    emerald: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-    amber: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-    slate: 'border-slate-700 bg-slate-800/60 text-slate-300',
-  }[tone];
-  return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium ${cls}`}>
-      <Icon className="h-3.5 w-3.5" />
-      {children}
-    </span>
-  );
 }
 
 export interface ProfileStats {
@@ -42,37 +15,50 @@ export interface ProfileStats {
   unread: number;
 }
 
-function StatTile({
-  icon: Icon,
-  label,
-  value,
-  hint,
-  accent,
-  onClick,
-}: {
-  icon: LucideIcon;
-  label: string;
-  value: number;
-  hint: string;
-  accent: string;
-  onClick?: () => void;
-}) {
+/** The brand mark's idea drawn large and out of focus: RSI breaking its descending trendline. */
+function BrandMotif() {
+  return (
+    <svg
+      viewBox="0 0 1220 300"
+      preserveAspectRatio="none"
+      aria-hidden
+      className="pointer-events-none absolute inset-0 h-full w-full opacity-60 blur-[5px]"
+      style={{
+        maskImage: 'linear-gradient(to right, transparent 25%, black 70%)',
+        WebkitMaskImage: 'linear-gradient(to right, transparent 25%, black 70%)',
+      }}
+    >
+      <line x1="560" y1="40" x2="1220" y2="250" stroke="#3b82f6" strokeOpacity=".4" strokeWidth="3" strokeDasharray="9 9" />
+      <polyline
+        points="520,250 600,150 660,205 720,170 790,235 850,215 910,262 960,238 1010,250 1060,150 1110,95 1170,60 1220,40"
+        fill="none"
+        stroke="#a855f7"
+        strokeOpacity=".55"
+        strokeWidth="4"
+        strokeLinejoin="round"
+      />
+      <circle cx="1028" cy="214" r="22" fill="#34d399" fillOpacity=".2" />
+      <circle cx="1028" cy="214" r="8" fill="#34d399" fillOpacity=".8" />
+    </svg>
+  );
+}
+
+function Figure({ value, label, tone = 'text-slate-100', onClick }: { value: number; label: string; tone?: string; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className="group flex cursor-pointer flex-col justify-between gap-3 rounded-xl border border-slate-800 bg-[#0d1118]/80 p-3.5 text-left transition-colors hover:border-slate-700 hover:bg-[#0d1118]"
+      className="group min-w-0 flex-1 cursor-pointer px-4 py-1 text-left transition-colors first:pl-1 sm:px-5"
     >
-      <span className="flex items-center justify-between">
-        <Eyebrow className="text-slate-500">{label}</Eyebrow>
-        <Icon className={`h-4 w-4 ${accent}`} />
-      </span>
-      <span>
-        <span className="block font-data text-2xl font-semibold text-slate-100">{value}</span>
-        <span className="mt-0.5 block text-[11px] text-slate-500 group-hover:text-slate-400">{hint}</span>
-      </span>
+      <span className={`block font-data text-2xl font-semibold ${tone}`}>{value}</span>
+      <span className="mt-0.5 block whitespace-nowrap text-xs text-slate-400 group-hover:text-slate-200">{label}</span>
     </button>
   );
+}
+
+function Chip({ tone, children }: { tone: 'emerald' | 'amber'; children: React.ReactNode }) {
+  const cls = tone === 'emerald' ? 'border-emerald-500/30 text-emerald-300' : 'border-amber-500/35 text-amber-300';
+  return <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs ${cls}`}>{children}</span>;
 }
 
 export default function ProfileHero({
@@ -87,13 +73,12 @@ export default function ProfileHero({
   const fullName = [profile.first_name, profile.last_name].filter(Boolean).join(' ') || profile.email;
 
   return (
-    <section className="relative overflow-hidden rounded-2xl border border-slate-800/80 bg-[#12161f]">
-      <div className="pointer-events-none absolute inset-0" style={GRID_BG} aria-hidden />
-      <div className="pointer-events-none absolute -left-24 -top-24 h-64 w-64 rounded-full bg-blue-600/15 blur-3xl" aria-hidden />
+    <section className="relative overflow-hidden rounded-2xl border border-slate-800/80 bg-gradient-to-b from-[#121826] to-[#0e131c]">
+      <BrandMotif />
 
-      <div className="relative grid gap-6 p-5 md:p-7 xl:grid-cols-[1fr_minmax(0,560px)] xl:items-center">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-          <div className="relative w-fit">
+      <div className="relative flex flex-col gap-6 p-5 md:p-7 xl:flex-row xl:items-center">
+        <div className="flex min-w-0 flex-1 flex-col gap-5 sm:flex-row sm:items-center">
+          <div className="relative w-fit shrink-0">
             <div className="rounded-[22px] bg-gradient-to-br from-blue-500/70 via-slate-700 to-emerald-500/60 p-px">
               <div className="flex h-20 w-20 items-center justify-center rounded-[21px] bg-[#0d1118] font-data text-2xl font-semibold text-slate-100">
                 {initialsOf(profile)}
@@ -101,7 +86,7 @@ export default function ProfileHero({
             </div>
             {profile.is_verified && (
               <span
-                className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#12161f] bg-emerald-500 text-[#0b0e14]"
+                className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full border-2 border-[#121826] bg-emerald-500 text-[#0b0e14]"
                 title="E-posta doğrulandı"
               >
                 <MailCheck className="h-3 w-3" strokeWidth={2.5} />
@@ -109,73 +94,40 @@ export default function ProfileHero({
             )}
           </div>
 
-          <div className="min-w-0 space-y-2.5">
-            <Eyebrow className="text-blue-400">Hesabım</Eyebrow>
-            <h1 className="truncate text-2xl font-semibold tracking-tight text-white md:text-3xl">{fullName}</h1>
-            <p className="truncate font-data text-xs text-slate-400">{profile.email}</p>
-            <div className="flex flex-wrap gap-1.5 pt-1">
-              <Badge icon={Star} tone="blue">
-                {TIER_LABEL[profile.tier] ?? profile.tier} plan
-              </Badge>
-              {profile.is_verified ? (
-                <Badge icon={MailCheck} tone="emerald">
-                  Doğrulanmış
-                </Badge>
-              ) : (
-                <Badge icon={MailWarning} tone="amber">
-                  Doğrulama bekliyor
-                </Badge>
-              )}
-              {profile.is_admin && (
-                <Badge icon={ShieldCheck} tone={profile.totp_enabled ? 'emerald' : 'amber'}>
-                  Yönetici{profile.totp_enabled ? ' · 2FA' : ''}
-                </Badge>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 pt-1 text-[11px] text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <CalendarDays className="h-3.5 w-3.5" />
-                {formatDate(profile.created_at)} tarihinden beri üye
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <Clock className="h-3.5 w-3.5" />
-                Son giriş {relativeTime(profile.last_login_at, '—').toLocaleLowerCase('tr-TR')}
-              </span>
-            </div>
+          <div className="min-w-0">
+            <h1 className="truncate text-2xl font-semibold tracking-tight text-white md:text-[32px] md:leading-tight">{fullName}</h1>
+            <p className="mt-2 text-sm text-slate-400">
+              <span className="font-data text-[13px]">{profile.email}</span>
+              <span className="mx-2 text-slate-600">·</span>
+              {formatDate(profile.created_at)} tarihinden beri üye
+              <span className="mx-2 text-slate-600">·</span>
+              son giriş {relativeTime(profile.last_login_at, '—').toLocaleLowerCase('tr-TR')}
+            </p>
+            {(!profile.is_verified || profile.is_admin) && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {!profile.is_verified && <Chip tone="amber">E-posta doğrulama bekliyor</Chip>}
+                {profile.is_admin && (
+                  <Chip tone={profile.totp_enabled ? 'emerald' : 'amber'}>
+                    Yönetici · {profile.totp_enabled ? '2FA açık' : '2FA kapalı'}
+                  </Chip>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <StatTile
-            icon={Star}
-            label="Takip"
-            value={stats.watchlist}
-            hint="hisse izleniyor"
-            accent="text-amber-400"
-            onClick={() => onNavigate('ozet')}
-          />
-          <StatTile
-            icon={Bell}
-            label="Alarm"
+        <div className="flex divide-x divide-slate-800 rounded-xl border border-slate-800/80 bg-[#0b0e14]/80 px-3 py-3 backdrop-blur-sm sm:px-4">
+          <Figure value={stats.watchlist} label="hisse takipte" onClick={() => onNavigate('ozet')} />
+          <Figure
             value={stats.activeAlerts}
-            hint={stats.totalAlerts > stats.activeAlerts ? `${stats.totalAlerts - stats.activeAlerts} duraklatıldı` : 'aktif alarm'}
-            accent="text-blue-400"
+            label={stats.totalAlerts > stats.activeAlerts ? `aktif alarm · ${stats.totalAlerts - stats.activeAlerts} duraklatıldı` : 'aktif alarm'}
             onClick={() => onNavigate('alarmlar')}
           />
-          <StatTile
-            icon={Zap}
-            label="Tetiklenen"
-            value={stats.triggeredAlerts}
-            hint="en az bir kez"
-            accent="text-emerald-400"
-            onClick={() => onNavigate('alarmlar')}
-          />
-          <StatTile
-            icon={BellRing}
-            label="Okunmamış"
+          <Figure value={stats.triggeredAlerts} label="tetiklenen alarm" onClick={() => onNavigate('alarmlar')} />
+          <Figure
             value={stats.unread}
-            hint="bildirim"
-            accent={stats.unread > 0 ? 'text-rose-400' : 'text-slate-500'}
+            label="okunmamış"
+            tone={stats.unread > 0 ? 'text-blue-300' : 'text-slate-100'}
             onClick={() => onNavigate('bildirimler')}
           />
         </div>

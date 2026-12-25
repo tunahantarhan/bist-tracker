@@ -3,11 +3,12 @@ import Link from 'next/link';
 import { ArrowRight, Bell, Loader2, Pause, Play, Trash2, Zap } from 'lucide-react';
 import type { CustomAlert, StockOverviewItem } from '@/services/api';
 import type { Rule } from '@/types';
-import { EmptyRow, Eyebrow, Panel, PanelHeader, formatPrice } from '@/components/dashboard/Panel';
+import { EmptyRow, Panel, PanelHeader, formatPrice } from '@/components/dashboard/Panel';
 import { Segmented } from '@/components/dashboard/InstrumentPanel';
 import { ruleFormula } from '@/components/admin/ruleFormat';
 import { tfLabel } from '@/lib/timeframes';
 import { formatDateTime, relativeTime } from '@/lib/time';
+import { formatScore } from '@/lib/score';
 
 type View = 'all' | 'active' | 'paused';
 
@@ -81,7 +82,7 @@ function AlertCard({
           <dd className="mt-0.5 font-data text-slate-300">
             {stock ? (
               <>
-                ₺{formatPrice(stock.current_price)} <span className="text-slate-500">· {stock.score.toFixed(0)}</span>
+                ₺{formatPrice(stock.current_price)} <span className="text-slate-500">· {formatScore(stock.score)}</span>
               </>
             ) : (
               '—'
@@ -175,7 +176,7 @@ export default function AlertsTab({
             </div>
             <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
               <Zap className="h-3.5 w-3.5 text-emerald-400" />
-              <Eyebrow className="text-slate-500">Tetiklenen</Eyebrow>
+              <span className="text-[11px] text-slate-500">Tetiklenen</span>
               <span className="font-data text-slate-300">{alerts.filter((a) => a.last_triggered_at).length}</span>
             </p>
           </div>

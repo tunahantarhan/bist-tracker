@@ -14,6 +14,7 @@ import {
   fetchMarketOverview,
   fetchMe,
   fetchNotifications,
+  fetchRecentCloses,
   fetchRules,
   fetchWatchlist,
   markAllNotificationsAsRead,
@@ -31,7 +32,7 @@ import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import AppFooter from '@/components/dashboard/AppFooter';
 import { FeedbackProvider, useFeedback } from '@/components/ui/feedback';
 import ProfileHero from '@/components/profile/ProfileHero';
-import { GettingStarted, RecentNotifications, WatchlistCards } from '@/components/profile/OverviewTab';
+import { GettingStarted, RecentNotifications, WatchlistPanel } from '@/components/profile/OverviewTab';
 import AlertsTab from '@/components/profile/AlertsTab';
 import NotificationsTab from '@/components/profile/NotificationsTab';
 import AccountTab from '@/components/profile/AccountTab';
@@ -42,7 +43,7 @@ const TABS: { key: Tab; label: string; short?: string; icon: LucideIcon }[] = [
   { key: 'ozet', label: 'Özet', icon: LayoutGrid },
   { key: 'alarmlar', label: 'Alarmlar', icon: Bell },
   { key: 'bildirimler', label: 'Bildirimler', icon: BellRing },
-  { key: 'hesap', label: 'Hesap ve güvenlik', short: 'Hesap', icon: Settings },
+  { key: 'hesap', label: 'Hesap ve Güvenlik', short: 'Hesap', icon: Settings },
 ];
 
 function tabFromHash(hash: string): Tab {
@@ -71,6 +72,8 @@ function ProfileConsole() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [watchlist, setWatchlist] = useState<string[]>([]);
   const [market, setMarket] = useState<Record<string, StockOverviewItem>>({});
+  const [closes, setCloses] = useState<Record<string, number[]>>({});
+  const closesRequested = useRef(new Set<string>());
   const [alerts, setAlerts] = useState<CustomAlert[]>([]);
   const [rules, setRules] = useState<Record<number, Rule>>({});
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -110,6 +113,16 @@ function ProfileConsole() {
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
+
+  // Sparkline closes: fetched once per symbol, also for stocks added from the header search
+  useEffect(() => {
+    const missing = watchlist.filter((s) => !closesRequested.current.has(s)).slice(0, 100);
+    if (missing.length === 0) return;
+    missing.forEach((s) => closesRequested.current.add(s));
+    fetchRecentCloses(missing)
+      .then((found) => setCloses((prev) => ({ ...prev, ...found })))
+      .catch(() => missing.forEach((s) => closesRequested.current.delete(s)));
+  }, [watchlist]);
 
   const navigate = useCallback((t: Tab) => {
     setTab(t);
@@ -312,11 +325,11 @@ function ProfileConsole() {
               {tab === 'ozet' && (
                 <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
                   <div className="min-w-0">
-                    <WatchlistCards symbols={watchlist} market={market} onRemove={(s) => toggleWatch(s, true)} />
+                    <WatchlistPanel symbols={watchlist} market={market} closes={closes} onRemove={(s) => toggleWatch(s, true)} />
                   </div>
                   <div className="min-w-0 space-y-5">
                     <GettingStarted steps={steps} />
-                    <RecentNotifications items={notifications.slice(0, 5)} onShowAll={() => navigate('bildirimler')} />
+                    <RecentNotifications items={notifications} onShowAll={() => navigate('bildirimler')} onRead={readNotification} />
                   </div>
                 </div>
               )}

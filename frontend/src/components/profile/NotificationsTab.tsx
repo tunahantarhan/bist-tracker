@@ -2,7 +2,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { BellRing, CheckCheck, Trash2, X } from 'lucide-react';
 import type { AppNotification } from '@/services/api';
-import { EmptyRow, Eyebrow, Panel, PanelHeader } from '@/components/dashboard/Panel';
+import { EmptyRow, Panel, PanelHeader } from '@/components/dashboard/Panel';
 import { Segmented } from '@/components/dashboard/InstrumentPanel';
 
 function dayLabel(iso: string): string {
@@ -88,7 +88,7 @@ export default function NotificationsTab({
             <div className="pb-2">
               {groups.map((g) => (
                 <section key={g.label}>
-                  <Eyebrow className="block px-4 pb-1.5 pt-4 text-slate-600">{g.label}</Eyebrow>
+                  <h3 className="px-4 pb-1.5 pt-4 text-xs font-medium text-slate-500">{g.label}</h3>
                   <ul>
                     {g.items.map((n) => (
                       <li

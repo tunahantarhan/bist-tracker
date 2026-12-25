@@ -38,7 +38,7 @@ function ProfileForm({ profile, onUpdated }: { profile: UserProfile; onUpdated: 
 
   return (
     <Panel>
-      <PanelHeader icon={UserRound} title="Profil bilgileri" subtitle="Adın bildirim e-postalarında ve menüde görünür" accent="blue" />
+      <PanelHeader icon={UserRound} title="Profil Bilgileri" subtitle="Adın bildirim e-postalarında ve menüde görünür" accent="blue" />
       <form onSubmit={submit} className="space-y-4 p-4 md:p-5">
         {error && <FormAlert tone="error">{error}</FormAlert>}
         <div className="grid gap-4 sm:grid-cols-2">
@@ -229,7 +229,7 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
             <AlertTriangle className="h-5 w-5" />
           </span>
           <div>
-            <h2 id="delete-title" className="text-base font-semibold text-slate-100">
+            <h2 id="delete-title" className="font-data text-sm font-semibold text-slate-100">
               Hesabını kalıcı olarak sil
             </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-slate-400">
@@ -275,7 +275,7 @@ function DangerZone({ profile }: { profile: UserProfile }) {
     <section className="rounded-2xl border border-rose-500/20 bg-rose-500/[0.03] p-4 md:p-5">
       <div className="flex flex-col gap-4">
         <div>
-          <h3 className="text-sm font-semibold text-rose-200">Hesabı sil</h3>
+          <h3 className="font-data text-[13px] font-semibold text-rose-200">Hesabı Sil</h3>
           <p className="mt-1 max-w-xl text-xs leading-relaxed text-slate-400">
             KVKK kapsamındaki silme hakkın için hesabını ve sana ait tüm verileri kalıcı olarak silebilirsin. Ayrıntılar için{' '}
             <Link href="/yasal" className="text-slate-300 underline decoration-slate-600 underline-offset-2 hover:text-white">
