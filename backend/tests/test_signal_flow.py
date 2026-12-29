@@ -97,6 +97,15 @@ def test_newest_bar_is_final_only_if_synced_after_the_session():
     bar = pd.Timestamp("2026-11-27 15:55", tz=TZ)
     assert not bar_is_final(bar, ts("2026-11-27 16:15"))  # HATEK: 6.39 recorded, 5.86 final
     assert bar_is_final(bar, ts("2026-11-27 18:40"))
+    assert not bar_is_final(bar, ts("2026-11-27 16:15"), "5m")  # still inside the publishing lag
+
+
+def test_newest_bar_of_an_illiquid_stock_is_final_once_the_lag_has_passed():
+    # CMENT 29.12.2026: no trade after the 12:55 bar for an hour
+    bar = pd.Timestamp("2026-12-29 12:55", tz=TZ)
+    assert not bar_is_final(bar, ts("2026-12-29 13:15"), "5m")
+    assert bar_is_final(bar, ts("2026-12-29 13:20"), "5m")
+    assert not bar_is_final(bar, ts("2026-12-29 13:20"))  # without the bar length: session rule only
 
 
 # -- arming -------------------------------------------------------------------

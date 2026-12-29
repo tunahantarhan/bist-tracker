@@ -161,7 +161,10 @@ export function signalMarkers(confirm: PrimaryConfirm | null | undefined, pane?:
     },
   ];
   const confirmedAt = confirm.confirm_bar ?? confirm.confirmed_at;
-  if (confirmedAt) markers.push({ at: confirmedAt, text: 'Teyit', color: '#34d399', shape: 'circle', position: 'belowBar' });
+  // The confirming 5m bar sits inside a longer bar on the 4h chart: its own time keeps it from
+  // being read as that bar's (CMENT 29.12.2026: "Teyit" on the 10:00 bar, confirmed at 12:55)
+  const confirmText = confirm.confirm_bar ? `Teyit ${formatBarTime(confirm.confirm_bar)}` : 'Teyit';
+  if (confirmedAt) markers.push({ at: confirmedAt, text: confirmText, color: '#34d399', shape: 'circle', position: 'belowBar' });
   if (confirm.failed_at) markers.push({ at: confirm.failed_at, text: 'Bozuldu', color: '#fb7185', shape: 'arrowDown', position: 'aboveBar' });
   return markers;
 }

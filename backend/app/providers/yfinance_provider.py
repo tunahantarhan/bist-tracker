@@ -383,7 +383,22 @@ def sync_is_current(synced_at: float, now: datetime | None = None) -> bool:
     return synced_at >= last_session_close(at).timestamp() + AFTER_CLOSE_GRACE
 
 
-def bar_is_final(bar: pd.Timestamp, synced_at: float) -> bool:
+# Yahoo publishes BIST intraday bars ~15 minutes late and can still fill in a bar that just
+# ended (HATEK 27.11.2026: the 15:55 bar read 6.39 at 16:15, 5.86 later). A bar is taken as
+# complete once this long has passed since it ended, even with no newer bar after it: an
+# illiquid stock may not trade again for hours (CMENT 29.12.2026: the 12:55 bar confirmed at
+# 14:14, only when the next trade at 13:55 showed up).
+FINAL_BAR_LAG_SECONDS = 20 * 60  # 15 min feed delay + 5 min, like AFTER_CLOSE_GRACE
+BAR_SECONDS = {"5m": 300, "15m": 900, "1h": 3600}
+
+
+def bar_is_final(bar: pd.Timestamp, synced_at: float, interval: str | None = None) -> bool:
+    """A frame's newest bar is final if the sync came `FINAL_BAR_LAG_SECONDS` after the bar
+    ended, or after the session's delayed final bars were published."""
+    length = BAR_SECONDS.get(interval or "")
+    start = bar if bar.tzinfo else bar.tz_localize(TR_TZ)
+    if length and synced_at >= start.timestamp() + length + FINAL_BAR_LAG_SECONDS:
+        return True
     day = bar.tz_convert(TR_TZ).date() if bar.tzinfo else bar.date()
     settled = datetime.combine(day, session_close_on(day), TR_TZ).timestamp() + AFTER_CLOSE_GRACE
     return synced_at >= settled
@@ -560,7 +575,7 @@ class YFinanceProvider(BaseDataProvider):
         sync happened after the session's delayed final bars were published."""
         store = _stores.get(to_yahoo_symbol(symbol))
         master = store.masters.get(interval) if store else None
-        return master is not None and bar_is_final(last_bar, master.synced_at)
+        return master is not None and bar_is_final(last_bar, master.synced_at, interval)
 
     # -- public API ------------------------------------------------------------
 

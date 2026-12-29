@@ -11,7 +11,7 @@ E-mails of one day go into a single conversation per user (`NotificationService`
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select, update
@@ -71,26 +71,46 @@ def tl_price(value: float | None) -> str:
     return "₺" + f"{value:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
 
 
-def _bar_time(iso: str | None) -> str:
+TR_MONTHS = ("Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara")
+BAR_MINUTES = {"5m": 5, "15m": 15, "1h": 60}
+
+
+def _bar_range(iso: str | None, timeframe: str | None = "5m") -> str:
+    """"12:55–13:00": the bar's start and end, so it is not read as the moment of the alert."""
     if not iso:
         return "—"
     try:
-        return datetime.fromisoformat(iso).astimezone(TR_TZ).strftime("%H:%M")
+        start = datetime.fromisoformat(iso).astimezone(TR_TZ)
     except ValueError:
         return "—"
+    minutes = BAR_MINUTES.get(timeframe or "5m", 5)
+    return f"{start:%H:%M}–{start + timedelta(minutes=minutes):%H:%M}"
+
+
+def _moment(ts: float | None) -> str:
+    """Unix seconds → "09:55" today, "28 Ara 18:10" on another day (Istanbul time)."""
+    if not ts:
+        return ""
+    at = datetime.fromtimestamp(float(ts), TR_TZ)
+    if at.date() == now_tr_naive().date():
+        return f"{at:%H:%M}"
+    return f"{at.day} {TR_MONTHS[at.month - 1]} {at:%H:%M}"
+
+
+def _labelled(label: str, when: str) -> str:
+    return f"{label} · {when}" if when and when != "—" else label
 
 
 def pass_facts(item: dict[str, Any]) -> list[tuple[str, str, str]]:
-    """Value boxes of the "ana filtre geçti" e-mail: signal price, confirming bar, traded value."""
+    """Value boxes of the "ana filtre geçti" e-mail: the three prices of the signal, each with its
+    time, so the signal price is not taken for the price at the alert (CMENT 29.12.2026: signal
+    ₺217,50 at 09:55, confirming bar ₺220,00 at 12:55–13:00, ₺223,80 when the e-mail went out).
+    The traded value stays in the text."""
     c = item.get("primary_confirm") or {}
-    facts = [("Sinyal fiyatı", tl_price(c.get("rsi_price") or item.get("current_price")), "signal")]
+    facts = [(_labelled("Sinyal", _moment(c.get("signal_at"))), tl_price(c.get("rsi_price") or item.get("current_price")), "signal")]
     if c.get("confirm_close") is not None:
-        facts.append(("Teyit mumu", f"{_bar_time(c.get('confirm_bar'))} · {tl_price(c['confirm_close'])}", "good"))
-    else:
-        facts.append(("Güncel fiyat", tl_price(item.get("current_price")), "plain"))
-    turnover = format_tl(item.get("turnover_today"))
-    if turnover:
-        facts.append(("Günlük işlem hacmi", turnover, "plain"))
+        facts.append((_labelled("Teyit mumu", _bar_range(c.get("confirm_bar"), c.get("timeframe"))), tl_price(c["confirm_close"]), "good"))
+    facts.append((_labelled("Bildirim anı", _moment(item.get("price_time"))), tl_price(item.get("current_price")), "plain"))
     return facts
 
 
@@ -163,7 +183,8 @@ async def dispatch_alerts(db: AsyncSession, overview: dict[str, Any], rules: lis
             msg = (
                 f"{item['symbol']} hissesi {_tf_label(primary.timeframe)} grafikte "
                 f"'{primary.name}' koşulunu sağladı"
-                + (f"; ardından 5 dk mum {tl_price(confirm['confirm_close'])} ile {confirm['label']} ortalamasının "
+                + (f"; ardından {_bar_range(confirm.get('confirm_bar'), confirm.get('timeframe'))} arasındaki 5 dk mum "
+                   f"{tl_price(confirm['confirm_close'])} ile {confirm['label']} ortalamasının "
                    f"({tl_price(confirm['confirm_average'])}) üstünde kapandı"
                    if confirm and confirm.get("confirm_close") is not None and confirm.get("confirm_average") is not None
                    else "")

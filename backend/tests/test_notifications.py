@@ -93,10 +93,14 @@ def test_alert_emails_carry_value_boxes():
     from app.services.notification_service import email_card_html
 
     assert tl_price(1309.5) == "₺1.309,50" and tl_price(4.54) == "₺4,54"
-    passed = {"current_price": 4.79, "turnover_today": 33_209_743,
-              "primary_confirm": {"rsi_price": 4.54, "confirm_close": 4.56, "confirm_bar": "2026-12-23T14:35:00+03:00"}}
-    assert pass_facts(passed) == [("Sinyal fiyatı", "₺4,54", "signal"), ("Teyit mumu", "14:35 · ₺4,56", "good"),
-                                  ("Günlük işlem hacmi", "₺33,2 mn", "plain")]
+    passed = {"current_price": 4.79, "turnover_today": 33_209_743, "price_time": 1798541700,  # 29.12 13:55
+              "primary_confirm": {"rsi_price": 4.54, "signal_at": 1798527308, "confirm_close": 4.56,  # 09:55:08
+                                  "confirm_bar": "2026-12-23T14:35:00+03:00", "timeframe": "5m"}}
+    facts = pass_facts(passed)
+    assert [(label.split(" · ")[0], value, tone) for label, value, tone in facts] == [
+        ("Sinyal", "₺4,54", "signal"), ("Teyit mumu", "₺4,56", "good"), ("Bildirim anı", "₺4,79", "plain")]
+    assert facts[1][0] == "Teyit mumu · 14:35–14:40"
+    assert facts[0][0].endswith("09:55") and facts[2][0].endswith("13:55")
     failed = {"current_price": 69.10, "primary_confirm": {"rsi_price": 80.0}}
     assert failure_facts(failed)[2] == ("Değişim", "−%13,63", "bad")
     card = email_card_html("BIST Tracker", "4S · sinyal bozuldu", "failed", "GATEG · sinyal bozuldu",
