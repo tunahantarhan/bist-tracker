@@ -666,7 +666,7 @@ def next_arm(
 
 def signal_event(kind: str, sym: str, arm: dict[str, Any], at: float) -> dict[str, Any]:
     """One line of the daily feed. `at` is when it happened: the signal's trade time, the end of
-    the confirming bar, or the scan that saw the failure."""
+    the confirming bar, the scan that saw the failure, or the close that ended the window."""
     event: dict[str, Any] = {"kind": kind, "symbol": sym, "name": stock_name(sym), "at": at,
                              "signal_price": arm.get("rsi_price")}
     if kind == "signal":
@@ -676,6 +676,8 @@ def signal_event(kind: str, sym: str, arm: dict[str, Any], at: float) -> dict[st
     elif kind == "failed":
         event.update(reason=arm.get("fail_reason"), price=arm.get("fail_price"), drop=arm.get("fail_drop"),
                      gap=arm.get("fail_gap"))
+    elif kind == "expired":
+        event.update(confirmed=bool(arm.get("confirmed_at")), price=arm.get("confirm_close"))
     return event
 
 
@@ -712,6 +714,8 @@ def events_from_state(state: dict[str, dict[str, Any]], settings: ConfirmSetting
                 events.append(signal_event("confirmed", sym, arm, at))
         if on_day(arm.get("failed_at")):
             events.append(signal_event("failed", sym, arm, arm["failed_at"]))
+        if on_day(arm.get("expired_at")):  # an unlogged expiry is logged by the next scan
+            events.append(signal_event("expired", sym, arm, arm["expired_at"]))
     return events
 
 
@@ -732,6 +736,8 @@ async def apply_primary_confirmation(items: list[dict[str, Any]], primary: Any |
     that bar are listed as `primary_waiting`. If RSI falls back under the line or the price
     drops `fail_drop_pct` under the signal price (`signal_failure`) the signal is marked failed for the rest of the window and leaves the
     list (`primary_failed`). Signals start and fail only on current data (`data_current`).
+    A signal that has not failed by the close of its window leaves the list with an `expired`
+    event in the feed, dated at that close, so the stock does not vanish without a trace.
     """
     settings = confirm_settings(primary)
     for item in items:
@@ -747,6 +753,11 @@ async def apply_primary_confirmation(items: list[dict[str, Any]], primary: Any |
     if await CacheService.get_json(SIGNAL_EVENTS_KEY.format(day=today)) is None:
         await CacheService.set_json(SIGNAL_EVENTS_KEY.format(day=today), events_from_state(state, settings, today),
                                     expiration=SIGNAL_EVENTS_TTL_SECONDS)
+    # before `next_arm`, which may drop an ended arm or replace it with a fresh signal
+    for sym, arm in state.items():
+        if arm["deadline"] <= now and not arm.get("failed_at") and not arm.get("expired_at"):
+            arm["expired_at"] = arm["deadline"]
+            events.append(signal_event("expired", sym, arm, arm["deadline"]))
     for item in items:
         sym = item["symbol"]
         rsi_on = item["primary_rsi_passed"]

@@ -346,19 +346,22 @@ export interface StockOverviewItem {
 
 /** One line of today's primary filter feed (backend `signal_event`) */
 export interface SignalEvent {
-  kind: 'signal' | 'confirmed' | 'failed';
+  kind: 'signal' | 'confirmed' | 'failed' | 'expired';
   symbol: string;
   name?: string;
-  /** Unix seconds: the signal's trade time, the end of the confirming bar, or the failing scan */
+  /** Unix seconds: the signal's trade time, the end of the confirming bar, the failing scan,
+   *  or the close that ended the window */
   at: number;
   signal_price?: number | null;
   stage?: 'break' | 'near' | null;
-  /** confirmed: close of the confirming bar; failed (price): the price at the failure */
+  /** confirmed, expired: close of the confirming bar; failed (price): the price at the failure */
   price?: number | null;
   bar?: string | null;
   reason?: 'rsi' | 'price' | null;
   drop?: number | null;
   gap?: number | null;
+  /** expired: whether the signal had passed the second step before its window closed */
+  confirmed?: boolean;
 }
 
 export interface MarketOverviewResponse {

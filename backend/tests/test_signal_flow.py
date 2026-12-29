@@ -241,6 +241,34 @@ def test_the_daily_feed_logs_signal_confirmation_and_failure_once(flow):
     assert log[2]["reason"] == "rsi"
 
 
+def _after(deadline: float, minutes: int) -> str:
+    when = pd.Timestamp(deadline + minutes * 60, unit="s", tz="UTC").tz_convert("Europe/Istanbul")
+    return when.strftime("%Y-%m-%d %H:%M")
+
+
+def test_a_window_that_ends_without_a_failure_is_logged_once_at_its_close(flow):
+    # MAKTK, OSTIM 25.12.2026: confirmed, window over at the close, gone from the list unseen
+    m5 = frame("2026-11-27 14:00", [10, 10, 10, 10, 10, 10])
+    flow("2026-11-27 14:31", item("2026-11-27 14:16"), m5)
+    deadline = flow.store[ms.ARMED_STATE_KEY]["T"]["deadline"]
+    flow(_after(deadline, 20), item(_after(deadline, 5), False), m5)
+    flow(_after(deadline, 30), item(_after(deadline, 5), False), m5)  # logged once
+    day = _after(deadline, 0)[:10]
+    expired = [e for e in flow.store[ms.SIGNAL_EVENTS_KEY.format(day=day)] if e["kind"] == "expired"]
+    assert len(expired) == 1
+    assert expired[0]["at"] == deadline and expired[0]["confirmed"] is False
+
+
+def test_a_failed_signal_gets_no_expiry_event(flow):
+    m5 = frame("2026-11-27 14:00", [10, 10, 10, 10, 10, 10])
+    flow("2026-11-27 14:31", item("2026-11-27 14:16"), m5)
+    flow("2026-11-27 16:05", item("2026-11-27 15:50", False, rsi=10.0, line=30.0), m5)
+    deadline = flow.store[ms.ARMED_STATE_KEY]["T"]["deadline"]
+    flow(_after(deadline, 20), item(_after(deadline, 5), False), m5)
+    kinds = [e["kind"] for k, log in flow.store.items() if k.startswith("primary_events") for e in log]
+    assert "failed" in kinds and "expired" not in kinds
+
+
 def test_a_missing_daily_feed_is_rebuilt_from_the_armed_signals():
     settings = ms.ConfirmSettings(length=3, timeframe="5m")
     state = {"A": {"signal_at": ts("2026-11-27 14:16"), "rsi_price": 5.0, "confirmed_at": ts("2026-11-27 14:41"),

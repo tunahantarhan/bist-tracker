@@ -12,6 +12,7 @@ const KINDS = {
   signal: { dot: 'bg-amber-400', badge: 'text-amber-300', label: '1. adım' },
   confirmed: { dot: 'bg-emerald-400', badge: 'text-emerald-300', label: 'geçti' },
   failed: { dot: 'bg-rose-400', badge: 'text-rose-300', label: 'bozuldu' },
+  expired: { dot: 'bg-slate-500', badge: 'text-slate-400', label: 'süre doldu' },
 } as const;
 
 function describe(e: SignalEvent, label: string): { title: string; detail: string } {
@@ -29,6 +30,14 @@ function describe(e: SignalEvent, label: string): { title: string; detail: strin
         e.reason === 'price' && e.drop != null
           ? `Fiyat sinyalden %${num(e.drop)} düştü (${signal} → ₺${formatPrice(e.price ?? 0)})`
           : `RSI çizginin ${e.gap != null ? `${num(e.gap)} puan ` : ''}altına döndü · sinyal ${signal}`,
+    };
+  }
+  if (e.kind === 'expired') {
+    return {
+      title: 'Bekleme süresi doldu',
+      detail: e.confirmed
+        ? `Filtreden geçmişti, pencere kapanışta doldu ve listeden çıktı · sinyal ${signal}`
+        : `${label} teyidi gelmeden pencere kapandı · sinyal ${signal}`,
     };
   }
   return {
