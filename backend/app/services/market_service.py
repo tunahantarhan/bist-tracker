@@ -672,7 +672,9 @@ def signal_event(kind: str, sym: str, arm: dict[str, Any], at: float) -> dict[st
     if kind == "signal":
         event["stage"] = arm.get("stage")
     elif kind == "confirmed":
-        event.update(price=arm.get("confirm_close"), bar=arm.get("confirm_bar"))
+        # `at` is the end of the confirming bar, `seen_at` the scan that confirmed it: their
+        # difference is the alert latency (feed delay + finality lag + sync and scan cycles)
+        event.update(price=arm.get("confirm_close"), bar=arm.get("confirm_bar"), seen_at=arm.get("confirmed_at"))
     elif kind == "failed":
         event.update(reason=arm.get("fail_reason"), price=arm.get("fail_price"), drop=arm.get("fail_drop"),
                      gap=arm.get("fail_gap"))
@@ -723,6 +725,42 @@ async def todays_signal_events() -> list[dict[str, Any]]:
     """Today's feed, newest first."""
     log = await CacheService.get_json(SIGNAL_EVENTS_KEY.format(day=now_tr().date().isoformat())) or []
     return sorted(log, key=lambda e: e.get("at") or 0, reverse=True)
+
+
+FAST_CONFIRM_MAX_SYMBOLS = 40  # Yahoo budget: at most this many 5m syncs per fast check
+
+
+def awaiting_confirmation(state: dict[str, dict[str, Any]], now: float) -> list[str]:
+    """Armed signals still waiting for their confirming bar, newest signal first."""
+    waiting = [
+        (sym, arm) for sym, arm in state.items()
+        if not arm.get("confirmed_at") and not arm.get("failed_at") and arm["deadline"] > now
+    ]
+    waiting.sort(key=lambda kv: kv[1].get("signal_at") or 0, reverse=True)
+    return [sym for sym, _ in waiting[:FAST_CONFIRM_MAX_SYMBOLS]]
+
+
+async def confirmations_due(db: AsyncSession) -> list[tuple[str, str]]:
+    """Fast check between scans: re-syncs the confirmation frame of the stocks waiting for it
+    (`refresh_intraday`, outside the 10-minute candle cycle) and returns those whose newly
+    final bar closed above the threshold, as (symbol, bar). The caller then runs a full scan, which confirms
+    them through the usual path (`apply_primary_confirmation`, events, alerts)."""
+    primary = get_primary_rule(snapshot_rules(await get_active_rules(db)))
+    settings = confirm_settings(primary)
+    if primary is None or not settings.enabled:
+        return []
+    state = await _armed_state(primary)
+    waiting = awaiting_confirmation(state, time.time())
+    if not waiting:
+        return []
+    await asyncio.gather(*(provider.refresh_intraday(sym, settings.timeframe) for sym in waiting))
+    due = []
+    for sym in waiting:
+        check = await confirm_check(sym, settings, since=state[sym]["checked_through"])
+        hit = (check or {}).get("first_above")
+        if hit:
+            due.append((sym, hit["bar"]))
+    return due
 
 
 async def apply_primary_confirmation(items: list[dict[str, Any]], primary: Any | None) -> None:

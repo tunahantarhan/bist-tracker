@@ -359,6 +359,8 @@ export interface SignalEvent {
   /** confirmed, expired: close of the confirming bar; failed (price): the price at the failure */
   price?: number | null;
   bar?: string | null;
+  /** confirmed: Unix seconds of the scan that confirmed it (`seen_at - at` = alert latency) */
+  seen_at?: number | null;
   reason?: 'rsi' | 'price' | null;
   drop?: number | null;
   gap?: number | null;

@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     NOTIFY_ONLY_WHEN_MARKET_OPEN: bool = True
     # Off-session the snapshot only needs refreshing occasionally (FX/gold keep moving)
     OFF_HOURS_SCAN_INTERVAL_MINUTES: int = 30
+    # In session, stocks waiting for their confirming 5m bar are re-synced this often between
+    # scans, so a confirmation is alerted soon after the bar is final (0 = off)
+    FAST_CONFIRM_SECONDS: int = 60
     # Extra market holidays on top of core/market_hours.HOLIDAYS (bridge days announced
     # later), comma-separated ISO dates, e.g. "2027-03-12"
     MARKET_EXTRA_HOLIDAYS: str = ""

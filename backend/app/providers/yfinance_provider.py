@@ -38,6 +38,7 @@ from app.core.config import settings
 from app.core.market_hours import (
     CONTINUOUS_CLOSE, TR_TZ, continuous_close_on, is_bist_open, last_session_close, now_tr, session_close_on,
 )
+from app.providers import bar_revisions
 from app.providers.base import BaseDataProvider
 from app.providers.quotes import Quote, quote_book, to_yahoo_symbol
 from app.providers.yahoo_gateway import RateLimitedError, gateway
@@ -75,6 +76,7 @@ SCALE_BREAK = math.log(1.3)
 REBUILD_AFTER_SECONDS = 3 * 24 * 3600  # periodic deep refetch picks up new split adjustments
 SIGNAL_MAX_SYNC_AGE_CYCLES = 3  # candles older than this many refresh cycles cannot start a signal
 MISSING_SESSION_RETRY_SECONDS = 30 * 60  # daily master without the last session: retry this often
+FAST_REFRESH_MIN_AGE = 45  # `refresh_intraday` skips masters synced more recently than this
 
 
 @dataclass
@@ -95,7 +97,9 @@ class SymbolStore:
 _stores: dict[str, SymbolStore] = {}
 _l2 = aioredis.from_url(settings.redis_url)  # binary client (pickled frames)
 
-stats_counters = {"full_fetches": 0, "delta_fetches": 0, "derived": 0, "l2_restores": 0, "scale_fixes": 0}
+stats_counters = {
+    "full_fetches": 0, "delta_fetches": 0, "derived": 0, "l2_restores": 0, "scale_fixes": 0, "fast_refreshes": 0,
+}
 
 
 # ---------------------------------------------------------------------------
@@ -478,6 +482,9 @@ class YFinanceProvider(BaseDataProvider):
         delta = await gateway.call(_history_sync, ysym, DELTA_PERIOD, finest)
         stats_counters["delta_fetches"] += 1
         now = time.time()
+        if finest == bar_revisions.tracker.interval:
+            bar_revisions.tracker.observe(ysym, delta, now)
+            await bar_revisions.flush(_l2)
         for iv in intraday:
             master = store.masters[iv]
             part = delta if iv == finest else resample(delta, iv)
@@ -528,6 +535,30 @@ class YFinanceProvider(BaseDataProvider):
                 self._align_store(ysym, store)
                 await self._l2_save(ysym, store)
             return store.masters.get(interval)
+
+    async def refresh_intraday(self, symbol: str, interval: str, min_age: float = FAST_REFRESH_MIN_AGE) -> bool:
+        """Syncs the intraday masters of one symbol now, without waiting for the regular
+        `INTRADAY_REFRESH_MINUTES` cycle (the fast confirmation check). Only an existing master
+        older than `min_age` is refreshed; returns whether a sync happened."""
+        ysym = to_yahoo_symbol(symbol)
+        store = _stores.get(ysym)
+        if store is None:
+            return False
+        async with store.lock:
+            master = store.masters.get(interval)
+            if master is None or time.time() - master.synced_at < min_age:
+                return False
+            try:
+                await self._sync_intraday(ysym, store)
+            except RateLimitedError:
+                return False
+            except Exception as e:
+                logger.debug("Fast refresh failed for %s/%s: %s", ysym, interval, e)
+                return False
+            stats_counters["fast_refreshes"] += 1
+            self._align_store(ysym, store)
+            await self._l2_save(ysym, store)
+        return True
 
     @staticmethod
     def _align_store(ysym: str, store: SymbolStore) -> None:
