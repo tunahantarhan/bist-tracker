@@ -261,6 +261,8 @@ export interface Candle {
   high: number;
   low: number;
   close: number;
+  /** Shares traded in the bar (0 when Yahoo has none) */
+  volume?: number;
 }
 
 export interface PeriodicReturnItem {

@@ -20,6 +20,7 @@ import { tfLabel } from '@/lib/timeframes';
 import { PRIMARY_BADGE_TONES, primaryFilterBadge, signalMarkers, signalPriceLines } from '@/lib/primaryFilter';
 import SignalJourney from '@/components/detail/SignalJourney';
 import PrimarySteps from '@/components/rules/PrimarySteps';
+import ChartStudioLink from '@/components/charts/ChartStudioLink';
 
 // Each candle size comes with a sensible history length
 const TIMEFRAMES = [
@@ -259,6 +260,11 @@ export default function StockDetailPage() {
                     >
                       <LayoutDashboard className="h-3.5 w-3.5" /> Panelde aç
                     </Link>
+                    <ChartStudioLink
+                      symbol={symbol}
+                      config={{ interval: timeframe, period: TIMEFRAMES.find((t) => t.value === timeframe)?.period ?? '6mo' }}
+                      className="py-2"
+                    />
                   </div>
                 </div>
 

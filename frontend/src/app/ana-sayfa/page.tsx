@@ -18,7 +18,8 @@ import StockTicker from '@/components/ui/StockTicker';
 import DashboardHeader from '@/components/dashboard/DashboardHeader';
 import MarketPulse from '@/components/dashboard/MarketPulse';
 import { PrimaryFilterPanel, WatchlistPanel } from '@/components/dashboard/SymbolLists';
-import InstrumentPanel, { type ChartConfig } from '@/components/dashboard/InstrumentPanel';
+import InstrumentPanel from '@/components/dashboard/InstrumentPanel';
+import { withInterval, withPeriod, type ChartConfig } from '@/lib/chartConfig';
 import { MoversPanel, TopScoredPanel } from '@/components/dashboard/RankedPanels';
 import SignalFeed from '@/components/dashboard/SignalFeed';
 import RuleDrawer from '@/components/dashboard/RuleDrawer';
@@ -204,23 +205,9 @@ export default function DashboardPage() {
     }
   };
 
-  const handleIntervalChange = (newInterval: string) => {
-    updateChartConfig((prev) => {
-      let nextPeriod = prev.period;
-      if (newInterval === '5m' || newInterval === '15m') nextPeriod = '1mo';
-      else if ((newInterval === '1h' || newInterval === '4h') && prev.period === '5y') nextPeriod = '1y';
-      return { interval: newInterval, period: nextPeriod };
-    });
-  };
+  const handleIntervalChange = (newInterval: string) => updateChartConfig((prev) => withInterval(prev, newInterval));
 
-  const handlePeriodChange = (newPeriod: string) => {
-    updateChartConfig((prev) => {
-      let nextInterval = prev.interval;
-      if (newPeriod === '5y' && prev.interval !== '1d') nextInterval = '1d';
-      else if (newPeriod !== '1mo' && (prev.interval === '5m' || prev.interval === '15m')) nextInterval = '4h';
-      return { interval: nextInterval, period: newPeriod };
-    });
-  };
+  const handlePeriodChange = (newPeriod: string) => updateChartConfig((prev) => withPeriod(prev, newPeriod));
 
   const closeRuleDrawer = useCallback(() => setIsRuleDrawerOpen(false), []);
 

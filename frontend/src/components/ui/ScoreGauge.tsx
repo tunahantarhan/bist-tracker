@@ -7,6 +7,8 @@ interface ScoreGaugeProps {
   score: number | null | undefined;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
+  /** Color of the unfilled arc; the default suits the dark theme */
+  trackColor?: string;
 }
 
 // Colors and glow effects for different score tiers: one warm-to-green ramp (crimson, orange,
@@ -51,6 +53,7 @@ export default function ScoreGauge({
   score,
   size = 'md',
   className = '',
+  trackColor = '#1e293b', // slate-800
 }: ScoreGaugeProps) {
   const numScore = typeof score === 'number' && !isNaN(score) ? Math.max(0, Math.min(100, score)) : 0;
   const tier = getScoreTier(numScore);
@@ -99,7 +102,7 @@ export default function ScoreGauge({
           cy={config.dimension / 2}
           r={radius}
           fill="none"
-          stroke="#1e293b" // slate-800
+          stroke={trackColor}
           strokeWidth={config.strokeWidth}
           strokeDasharray={`${arcLength} ${circumference}`}
           strokeLinecap="round"

@@ -1280,9 +1280,11 @@ def _build_detail_body(
     df_reset = chart_df.reset_index()
     date_col = "Datetime" if "Datetime" in df_reset.columns else "Date"
     times = df_reset[date_col].astype(str).tolist()
+    volumes = df_reset["Volume"] if "Volume" in df_reset.columns else pd.Series(0.0, index=df_reset.index)
     candles = [
-        {"time": t, "open": round(float(o), 2), "high": round(float(h), 2), "low": round(float(lo), 2), "close": round(float(c), 2)}
-        for t, o, h, lo, c in zip(times, df_reset["Open"], df_reset["High"], df_reset["Low"], df_reset["Close"])
+        {"time": t, "open": round(float(o), 2), "high": round(float(h), 2), "low": round(float(lo), 2), "close": round(float(c), 2),
+         "volume": int(v) if pd.notna(v) else 0}
+        for t, o, h, lo, c, v in zip(times, df_reset["Open"], df_reset["High"], df_reset["Low"], df_reset["Close"], volumes)
     ]
     primary = get_primary_rule(rules)
     evaluation = EMPTY_EVALUATION

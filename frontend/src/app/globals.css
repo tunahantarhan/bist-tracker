@@ -235,3 +235,75 @@
 .play-on-view:not([data-in-view='true']) :is(.animate-draw-line, .animate-fade-up, .animate-breakout-pulse) {
   animation-play-state: paused;
 }
+
+/* Chart studio (/grafik): its own light and dark palette, scoped to `.studio[data-theme]`.
+   Utilities: bg-s-bg, bg-s-surface, bg-s-raised, border-s-line, text-s-text, text-s-strong, ... */
+@theme inline {
+  --color-s-bg: var(--s-bg);
+  --color-s-surface: var(--s-surface);
+  --color-s-raised: var(--s-raised);
+  --color-s-hover: var(--s-hover);
+  --color-s-active: var(--s-active);
+  --color-s-line: var(--s-line);
+  --color-s-text: var(--s-text);
+  --color-s-strong: var(--s-strong);
+  --color-s-muted: var(--s-muted);
+  --color-s-faint: var(--s-faint);
+}
+.studio {
+  --s-bg: #0b0e14;
+  --s-surface: #0f131b;
+  --s-raised: #161b26;
+  --s-hover: #1a2030;
+  --s-active: #232b3d;
+  --s-line: #1e2635;
+  --s-text: #cbd5e1;
+  --s-strong: #f1f5f9;
+  --s-muted: #94a3b8;
+  --s-faint: #64748b;
+  color-scheme: dark;
+}
+.studio[data-theme='light'] {
+  --s-bg: #f4f6f9;
+  --s-surface: #ffffff;
+  --s-raised: #eef1f6;
+  --s-hover: #e9edf3;
+  --s-active: #dde3ec;
+  --s-line: #e1e6ee;
+  --s-text: #334155;
+  --s-strong: #0f172a;
+  --s-muted: #52627a;
+  --s-faint: #8391a5;
+  color-scheme: light;
+}
+.studio[data-theme='light'] ::-webkit-scrollbar-track {
+  background: #eef1f6;
+}
+.studio[data-theme='light'] ::-webkit-scrollbar-thumb {
+  background: #c5cfdc;
+}
+
+/* "Grafiği İncele": a slow, faint glow so the entry point is noticed without blinking */
+@keyframes studio-cta-breathe {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+.studio-cta::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 1px rgb(52 211 153 / 0.35), 0 0 18px rgb(52 211 153 / 0.18);
+  pointer-events: none;
+  animation: studio-cta-breathe 3.6s ease-in-out infinite;
+}
+.studio-cta:hover::after,
+.studio-cta:focus-visible::after {
+  animation: none;
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .studio-cta::after {
+    animation: none;
+  }
+}

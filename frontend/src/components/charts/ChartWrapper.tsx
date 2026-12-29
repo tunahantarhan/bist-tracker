@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, ReactNode } from 'react';
 import {
   createChart, createSeriesMarkers, ColorType, CandlestickSeries, LineSeries,
-  IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, LineStyle, LogicalRange, SeriesMarker, Time, UTCTimestamp,
+  IChartApi, IPriceLine, ISeriesApi, ISeriesMarkersPluginApi, LineStyle, LogicalRange, SeriesMarker, Time,
 } from 'lightweight-charts';
 import { Candle, IndicatorOverlay, RsiPaneData } from '@/services/api';
+import { barAtOrBefore, formatChartTime, onCandleBars, toSeriesData } from './chartData';
 import { Eye, EyeOff } from 'lucide-react';
 
 interface ChartWrapperProps {
@@ -49,8 +50,6 @@ interface ChartRefs {
   rsiMarkers: ISeriesMarkersPluginApi<Time> | null;
 }
 
-// Turkey Standard Time offset (UTC+3)
-const TRT_OFFSET_SECONDS = 3 * 3600;
 // The first N overlays are visible by default
 const DEFAULT_VISIBLE_OVERLAYS = 2;
 
@@ -60,38 +59,6 @@ const CHART_THEME = {
   timeScale: { borderColor: 'rgba(30, 41, 59, 0.8)', timeVisible: true, secondsVisible: false },
   rightPriceScale: { borderColor: 'rgba(30, 41, 59, 0.8)' },
 };
-
-// Converts raw time strings/numbers into Unix seconds; intraday candles are shifted to TRT
-function formatChartTime(time: string | number): UTCTimestamp {
-  let seconds: number;
-  if (typeof time === 'number') {
-    seconds = time > 1e11 ? Math.floor(time / 1000) : Math.floor(time);
-  } else {
-    const parsed = Date.parse(time);
-    seconds = Number.isNaN(parsed) ? 0 : Math.floor(parsed / 1000);
-  }
-  // Daily candles ("2026-10-21") stay on their date; only intraday ones (with a clock part) are shifted
-  const isIntraday = typeof time === 'number' || time.includes(':');
-  return (isIntraday ? seconds + TRT_OFFSET_SECONDS : seconds) as UTCTimestamp;
-}
-
-// Maps points to chart time, drops duplicate timestamps and sorts ascending (required by lightweight-charts)
-function toSeriesData<T extends { time: string | number }>(points: T[]): (Omit<T, 'time'> & { time: UTCTimestamp })[] {
-  const byTime = new Map<number, Omit<T, 'time'> & { time: UTCTimestamp }>();
-  points.forEach((p) => {
-    const time = formatChartTime(p.time);
-    byTime.set(time, { ...p, time });
-  });
-  return Array.from(byTime.values()).sort((a, b) => a.time - b.time);
-}
-
-/** RSI points laid on the price chart's bars: the panes are synced by bar index (logical range),
- * so the RSI series needs a slot for every candle. The first bars have no RSI yet (warm-up):
- * without blank slots every RSI point would sit that many bars to the left of its candle. */
-function onCandleBars(points: { time: string | number; value: number }[], candleTimes: UTCTimestamp[]) {
-  const byTime = new Map(toSeriesData(points).map((p) => [p.time, p.value]));
-  return candleTimes.map((time) => (byTime.has(time) ? { time, value: byTime.get(time)! } : { time }));
-}
 
 export default function ChartWrapper({
   candles,
@@ -242,19 +209,10 @@ export default function ChartWrapper({
     if (!refs) return;
     const times = toSeriesData(candles).map((c) => c.time);
     const rsiTimes = new Set(rsiPane?.rsi?.map((p) => formatChartTime(p.time)) ?? []);
-    const barOf = (at: number | string) => {
-      const t = formatChartTime(at);
-      let bar: UTCTimestamp | undefined;
-      for (const time of times) {
-        if (time > t) break;
-        bar = time;
-      }
-      return bar;
-    };
     const price: SeriesMarker<Time>[] = [];
     const rsi: SeriesMarker<Time>[] = [];
     for (const m of markers ?? []) {
-      const time = barOf(m.at);
+      const time = barAtOrBefore(times, m.at);
       if (time == null) continue; // happened before the first bar on screen
       price.push({ time, position: m.position, shape: m.shape, color: m.color, text: m.text, size: 1.2 });
       if (m.onRsi && rsiTimes.has(time)) rsi.push({ time, position: 'inBar', shape: 'circle', color: m.color, size: 0.8 });

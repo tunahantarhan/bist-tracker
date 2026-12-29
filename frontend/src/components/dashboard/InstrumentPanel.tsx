@@ -12,25 +12,11 @@ import { Eyebrow, Heading, Panel, formatPct, formatPrice } from './Panel';
 import PriceStamp from '@/components/ui/PriceStamp';
 import { PRIMARY_BADGE_TONES, primaryFilterBadge, signalMarkers, signalPriceLines } from '@/lib/primaryFilter';
 import PrimarySteps from '@/components/rules/PrimarySteps';
+import { CHART_INTERVALS, CHART_PERIODS, type ChartConfig } from '@/lib/chartConfig';
+import ChartStudioLink from '@/components/charts/ChartStudioLink';
 
-export const CHART_INTERVALS = [
-  { value: '5m', label: '5Dk' },
-  { value: '15m', label: '15Dk' },
-  { value: '1h', label: '1S' },
-  { value: '4h', label: '4S' },
-  { value: '1d', label: '1G' },
-];
-
-export const CHART_PERIODS = [
-  { value: '1mo', label: '1A' },
-  { value: '3mo', label: '3A' },
-  { value: '6mo', label: '6A' },
-  { value: '1y', label: '1Y' },
-  { value: '2y', label: '2Y' },
-  { value: '5y', label: '5Y' },
-];
-
-export type ChartConfig = { interval: string; period: string };
+// Re-exported for the admin rule preview, which reuses the toolbar
+export { CHART_INTERVALS, CHART_PERIODS, type ChartConfig };
 
 const CHART_HEIGHT = 420;
 
@@ -261,6 +247,7 @@ export default function InstrumentPanel({
               </span>
             )}
           </div>
+          <ChartStudioLink symbol={symbol} config={chartConfig} />
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:flex sm:items-stretch">
