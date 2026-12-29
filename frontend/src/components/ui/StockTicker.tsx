@@ -32,13 +32,13 @@ const TickerCell = ({ item }: { item: TickerItem }) => {
         ${flash === 'up' ? 'bg-emerald-500/20' : flash === 'down' ? 'bg-rose-500/20' : 'hover:bg-slate-800/40'}
       `}
     >
-      <span className="font-data text-xs font-semibold text-slate-200 transition-colors group-hover:text-blue-400">
+      <span className="font-data text-xs font-bold text-white transition-colors group-hover:text-blue-400">
         {item.symbol}
       </span>
-      <span className={`font-data text-xs transition-colors duration-300 ${flash === 'up' ? 'text-emerald-400' : flash === 'down' ? 'text-rose-400' : 'text-slate-100'}`}>
+      <span className={`font-data text-xs font-semibold transition-colors duration-300 ${flash === 'up' ? 'text-emerald-400' : flash === 'down' ? 'text-rose-400' : 'text-slate-100'}`}>
         ₺{formatPrice(item.current_price)}
       </span>
-      <span className={`font-data text-[10px] font-semibold ${item.change_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+      <span className={`font-data text-[10px] font-bold ${item.change_pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
         {item.change_pct >= 0 ? '▲' : '▼'} {formatPct(item.change_pct)}
       </span>
     </a>

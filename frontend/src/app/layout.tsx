@@ -12,7 +12,8 @@ const inter = localFont({
   display: "swap",
   variable: "--font-inter",
 });
-// Tabular figures for prices, scores and codes (`font-data` utility)
+// Tabular figures for prices, scores and codes (`font-data` utility). Modified under the OFL:
+// the dot inside the zero is removed (no plain-zero alternate exists; `zero` is slashed)
 const jetbrainsMono = localFont({
   src: "./fonts/JetBrainsMonoVariable.woff2",
   weight: "100 800",
