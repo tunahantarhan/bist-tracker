@@ -6,13 +6,13 @@ import { Bell, Check, Loader2, X, SlidersHorizontal } from 'lucide-react';
 import { createAlert, CustomAlert, deleteAlert, fetchAlerts, fetchRules } from '@/services/api';
 import { getAccessToken } from '@/lib/auth';
 import { Rule } from '@/types';
+import { ACTION_BUTTON, ACTION_BUTTON_IDLE } from '@/components/dashboard/Panel';
 
 interface StockAlertDropdownProps {
   symbol: string;
-  buttonClassName?: string;
 }
 
-export default function StockAlertDropdown({ symbol, buttonClassName }: StockAlertDropdownProps) {
+export default function StockAlertDropdown({ symbol }: StockAlertDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [rules, setRules] = useState<Rule[]>([]);
   const [userAlerts, setUserAlerts] = useState<CustomAlert[]>([]);
@@ -119,17 +119,12 @@ export default function StockAlertDropdown({ symbol, buttonClassName }: StockAle
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className={
-          buttonClassName ||
-          `flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono font-medium transition-all cursor-pointer ${
-            activeAlertCount > 0
-              ? 'bg-amber-500/15 border-amber-500/40 text-amber-300 hover:bg-amber-500/25 shadow-[0_0_10px_rgba(245,158,11,0.2)]'
-              : 'bg-[#161b26] border-slate-700 hover:bg-slate-800 text-slate-300 hover:text-white'
-          }`
-        }
+        className={`${ACTION_BUTTON} ${
+          activeAlertCount > 0 ? 'border-amber-500/40 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25' : ACTION_BUTTON_IDLE
+        }`}
         title="Bu hisse için kural alarmları kur"
       >
-        <Bell className={`h-3.5 w-3.5 ${activeAlertCount > 0 ? 'fill-amber-400 text-amber-400' : 'text-slate-400'}`} />
+        <Bell className={`h-3.5 w-3.5 ${activeAlertCount > 0 ? 'fill-amber-400 text-amber-400' : ''}`} />
         <span>{activeAlertCount > 0 ? `Alarm (${activeAlertCount})` : 'Alarm Kur'}</span>
       </button>
 

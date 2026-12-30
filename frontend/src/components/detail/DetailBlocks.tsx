@@ -33,16 +33,16 @@ export function ReturnsStrip({ items }: { items: PeriodicReturnItem[] }) {
   if (items.length === 0) return null;
   const maxAbs = Math.max(1, ...items.map((i) => Math.abs(i.change_pct)));
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 [&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1">
+    <div className="grid grid-cols-6 gap-3 max-sm:gap-2 max-sm:[&>*]:col-span-2 max-sm:[&>*:nth-child(n+4)]:col-span-3 sm:grid-cols-5">
       {items.map((item) => {
         const up = item.change_pct >= 0;
         return (
-          <div key={item.period} className="rounded-2xl border border-slate-800/80 bg-[#12161f] px-4 py-3.5">
+          <div key={item.period} className="rounded-2xl border border-slate-800/80 bg-[#12161f] px-4 py-3.5 max-sm:px-3 max-sm:py-3">
             <div className="flex items-center justify-between">
               <span className="text-xs text-slate-400">{item.label}</span>
               <span className="font-data text-[10px] text-slate-600">{item.period}</span>
             </div>
-            <p className={`mt-2 font-data text-lg font-semibold ${up ? 'text-emerald-400' : 'text-rose-400'}`}>{formatPct(item.change_pct)}</p>
+            <p className={`mt-2 font-data text-lg font-semibold max-sm:mt-1.5 max-sm:text-[15px] ${up ? 'text-emerald-400' : 'text-rose-400'}`}>{formatPct(item.change_pct)}</p>
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-800">
               <div
                 className={`h-full rounded-full ${up ? 'bg-emerald-500/70' : 'bg-rose-500/70'}`}
@@ -79,7 +79,7 @@ export function ScoreComposition({ rules }: { rules: RuleBreakdownItem[] }) {
           {met.map((rule, i) => (
             <li key={rule.id} className="flex items-center gap-1.5 text-[11px] text-slate-400">
               <span className="h-2 w-2 rounded-sm" style={{ backgroundColor: SEGMENT_COLORS[i % SEGMENT_COLORS.length] }} />
-              <span className="max-w-[180px] truncate">{rule.name}</span>
+              <span className="max-w-[180px] truncate max-lg:max-w-[250px]">{rule.name}</span>
               <span className="font-data text-slate-300">+{rule.earned_score}</span>
             </li>
           ))}
@@ -92,14 +92,14 @@ export function ScoreComposition({ rules }: { rules: RuleBreakdownItem[] }) {
   );
 }
 
-function Stat({ label, value, hint, tone = 'text-slate-100' }: { label: string; value: string; hint?: string; tone?: string }) {
+function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <div className="flex items-baseline justify-between gap-3 py-2.5">
       <span className="text-xs text-slate-400">
         {label}
         {hint && <span className="ml-1.5 text-[10px] text-slate-600">{hint}</span>}
       </span>
-      <span className={`font-data text-sm font-semibold ${tone}`}>{value}</span>
+      <span className="font-data text-sm font-semibold text-slate-100">{value}</span>
     </div>
   );
 }
@@ -121,23 +121,23 @@ export function FundamentalsPanel({ data }: { data: MarketData }) {
       <PanelHeader icon={Landmark} title="Temel Göstergeler" subtitle="Günde birkaç kez güncellenir" accent="amber" />
       <div className="divide-y divide-slate-800/60 px-4">
         <Stat label="Piyasa değeri" value={formatLarge(f.market_cap)} />
-        <Stat label="Günlük işlem hacmi" hint="bugün" value={formatLarge(f.turnover_today)} tone="text-sky-300" />
-        <Stat label="Ort. işlem hacmi" hint="3 aylık, günlük" value={formatLarge(f.turnover_avg)} tone="text-sky-300/80" />
+        <Stat label="Günlük işlem hacmi" hint="bugün" value={formatLarge(f.turnover_today)} />
+        <Stat label="Ort. işlem hacmi" hint="3 aylık, günlük" value={formatLarge(f.turnover_avg)} />
         <div className="py-2.5">
           <div className="flex items-baseline justify-between">
             <span className="text-xs text-slate-400">Halka açıklık</span>
-            <span className="font-data text-sm font-semibold text-cyan-300">
+            <span className="font-data text-sm font-semibold text-slate-100">
               {freeFloat === undefined || freeFloat === null ? '—' : `%${freeFloat.toFixed(2)}`}
             </span>
           </div>
           {freeFloat !== undefined && freeFloat !== null && (
             <div className="mt-2 h-1 overflow-hidden rounded-full bg-slate-800">
-              <div className="h-full rounded-full bg-cyan-400/70" style={{ width: `${Math.min(100, freeFloat)}%` }} />
+              <div className="h-full rounded-full bg-slate-500" style={{ width: `${Math.min(100, freeFloat)}%` }} />
             </div>
           )}
         </div>
-        <Stat label="F/K" hint="fiyat / kazanç" value={ratio(f.pe_ratio)} tone="text-amber-200" />
-        <Stat label="PD/DD" hint="piyasa / defter" value={ratio(f.pb_ratio)} tone="text-violet-300" />
+        <Stat label="F/K" hint="fiyat / kazanç" value={ratio(f.pe_ratio)} />
+        <Stat label="PD/DD" hint="piyasa / defter" value={ratio(f.pb_ratio)} />
         <Stat label="52H en yüksek" value={f.year_high ? `₺${formatPrice(f.year_high)}` : '—'} />
         <Stat label="52H en düşük" value={f.year_low ? `₺${formatPrice(f.year_low)}` : '—'} />
       </div>

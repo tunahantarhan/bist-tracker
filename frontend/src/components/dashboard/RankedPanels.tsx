@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { Activity, ChevronDown, Trophy } from 'lucide-react';
 import type { StockOverviewItem } from '@/services/api';
+import FadeText from '@/components/ui/FadeText';
 import { getScoreTier } from '@/components/ui/ScoreGauge';
 import { Collapsible, EmptyRow, Panel, PanelHeader, formatPct, formatPrice } from './Panel';
 
@@ -14,7 +15,7 @@ function ShowMore({ expanded, total, onToggle }: { expanded: boolean; total: num
     <button
       type="button"
       onClick={onToggle}
-      className="flex w-full cursor-pointer items-center justify-center gap-1.5 border-t border-slate-800/70 py-2.5 text-[11px] font-medium text-slate-400 transition-colors hover:bg-slate-800/30 hover:text-slate-200"
+      className="flex w-full cursor-pointer items-center justify-center gap-1.5 border-t border-slate-800/70 py-2.5 text-[11px] font-medium text-slate-400 max-sm:py-3 max-sm:text-xs transition-colors hover:bg-slate-800/30 hover:text-slate-200"
     >
       {expanded ? 'Daha az göster' : `Tümünü göster (${total})`}
       <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ${expanded ? 'rotate-180' : ''}`} />
@@ -58,9 +59,9 @@ export function TopScoredPanel({
         >
           <span className={`font-data text-xs ${i < 3 ? 'text-emerald-400' : 'text-slate-600'}`}>{String(i + 1).padStart(2, '0')}</span>
           <span className="min-w-0">
-            <span className="flex items-baseline gap-2">
-              <span className="font-data text-sm font-semibold text-slate-100">{item.symbol}</span>
-              <span className="truncate text-[11px] text-slate-500">{item.name}</span>
+            <span className="flex items-baseline gap-2 max-sm:pr-2">
+              <span className="font-data text-sm font-semibold text-slate-100 max-sm:text-[15px]">{item.symbol}</span>
+              <FadeText className="flex-1 text-[11px] text-slate-500 max-sm:text-xs">{item.name}</FadeText>
             </span>
             <span className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-slate-800">
               <span
@@ -79,7 +80,7 @@ export function TopScoredPanel({
 
   return (
     <Panel>
-      <PanelHeader icon={Trophy} title="En Yüksek Skor" subtitle="Evrendeki ilk 10 hisse" accent="emerald" />
+      <PanelHeader icon={Trophy} title="En Yüksek Skor" accent="emerald" />
       {loading ? (
         <SkeletonRows />
       ) : items.length === 0 ? (
@@ -133,9 +134,9 @@ export function MoversPanel({
           }`}
         >
           <span className="min-w-0">
-            <span className="flex items-baseline gap-2">
-              <span className="font-data text-sm font-semibold text-slate-100">{item.symbol}</span>
-              <span className="truncate text-[11px] text-slate-500">{item.name}</span>
+            <span className="flex items-baseline gap-2 max-sm:pr-2">
+              <span className="font-data text-sm font-semibold text-slate-100 max-sm:text-[15px]">{item.symbol}</span>
+              <FadeText className="flex-1 text-[11px] text-slate-500 max-sm:text-xs">{item.name}</FadeText>
             </span>
             <span className="mt-1.5 block h-1 w-full overflow-hidden rounded-full bg-slate-800">
               <span
@@ -162,7 +163,6 @@ export function MoversPanel({
       <PanelHeader
         icon={Activity}
         title="Günün Hareketlileri"
-        subtitle="Taranan evrende günlük değişim"
         accent="blue"
         right={
           <div role="tablist" className="flex rounded-lg border border-slate-800 bg-[#0d1118] p-0.5">

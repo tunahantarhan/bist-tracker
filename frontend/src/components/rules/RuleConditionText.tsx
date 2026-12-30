@@ -142,7 +142,7 @@ export default function RuleConditionText({ rule }: { rule: RuleBreakdownItem })
         {left} <strong className="text-slate-200">{cur}</strong>{' '}
         <span className="text-slate-500">{op}</span>{' '}
         {right && <>{right} </>}<strong className="text-slate-200">{target}</strong>
-        {!isTrendline && <> → <Verdict ok={rule.is_met} /></>}
+        {!isTrendline && <> <span className="whitespace-nowrap">→ <Verdict ok={rule.is_met} /></span></>}
       </span>
       {isTrendline && rule.trend_checks && <TrendlineChecks rule={rule} />}
       {isTrendline && !rule.trend_checks && (

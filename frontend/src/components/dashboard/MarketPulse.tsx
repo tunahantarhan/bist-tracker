@@ -16,8 +16,8 @@ function MacroTile({ item }: { item: MacroItem }) {
   return (
     <div className="flex flex-col justify-between rounded-2xl border border-slate-800/80 bg-[#12161f] px-4 py-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-xs text-slate-400">{item.label}</span>
-        <span className={`font-data text-[11px] ${up ? 'text-emerald-400' : 'text-rose-400'}`}>{formatPct(item.change_pct)}</span>
+        <span className="truncate text-xs text-slate-400 max-sm:text-[13px]">{item.label}</span>
+        <span className={`font-data text-[11px] max-sm:text-xs ${up ? 'text-emerald-400' : 'text-rose-400'}`}>{formatPct(item.change_pct)}</span>
       </div>
       <p className="mt-2 font-data text-lg font-semibold tracking-tight text-slate-100">
         {item.prefix}
@@ -55,8 +55,8 @@ export default function MarketPulse({ overview }: { overview: MarketOverviewResp
   const total = summary ? Math.max(1, summary.scanned) : 1;
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-      <div className="col-span-2 rounded-2xl border border-slate-800/80 bg-[#12161f] px-4 py-3.5">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-[2.4fr_1fr_1fr_1fr_1fr]">
+      <div className="col-span-2 rounded-2xl sm:col-span-4 lg:col-span-1 border border-slate-800/80 bg-[#12161f] px-4 py-3.5">
         <div className="flex items-center justify-between gap-2">
           <Eyebrow className="text-slate-500">Son tarama</Eyebrow>
           {warming ? (
@@ -71,7 +71,7 @@ export default function MarketPulse({ overview }: { overview: MarketOverviewResp
           )}
         </div>
 
-        <div className="mt-2 flex items-baseline gap-5">
+        <div className="mt-2 flex items-baseline gap-5 lg:max-xl:gap-3">
           {[
             { label: 'hisse', value: summary?.scanned },
             { label: 'filtreden geçen', value: summary?.passed, accent: true },
@@ -83,7 +83,7 @@ export default function MarketPulse({ overview }: { overview: MarketOverviewResp
               ) : (
                 <span className="inline-block h-5 w-8 animate-pulse rounded bg-slate-800" />
               )}
-              <span className="text-[11px] text-slate-500">{kpi.label}</span>
+              <span className="whitespace-nowrap text-[11px] text-slate-500">{kpi.label}</span>
             </div>
           ))}
         </div>

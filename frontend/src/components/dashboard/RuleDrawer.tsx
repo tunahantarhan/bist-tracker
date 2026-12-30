@@ -42,7 +42,7 @@ export default function RuleDrawer({
         role="dialog"
         aria-modal="true"
         aria-label={`${symbol} kural karnesi`}
-        className="relative z-10 flex h-full w-full max-w-md flex-col border-l border-slate-800 bg-[#12161f] shadow-2xl animate-in slide-in-from-right duration-200"
+        className="relative z-10 flex h-full w-full max-w-md flex-col md:max-w-2xl border-l border-slate-800 bg-[#12161f] shadow-2xl animate-in slide-in-from-right duration-200"
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-800 p-5">
           <div className="flex items-center gap-4">

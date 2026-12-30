@@ -96,7 +96,7 @@ export default function DashboardPage() {
 
   const handleSelectStockWithScroll = (symbol: string) => {
     setSelectedSymbol(symbol);
-    if (window.innerWidth < 1024 && chartSectionRef.current) {
+    if (window.innerWidth < 960 && chartSectionRef.current) {
       chartSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
@@ -232,14 +232,14 @@ export default function DashboardPage() {
       <main className="mx-auto w-full max-w-[1600px] flex-1 space-y-5 p-4 md:p-6">
         <MarketPulse overview={overview} />
 
-        <div className="flex flex-col items-start gap-5 lg:flex-row">
-          <aside className="w-full shrink-0 space-y-4 lg:w-[320px]">
+        <div className="flex flex-col items-start gap-5 min-[960px]:flex-row">
+          <aside className="w-full shrink-0 space-y-4 min-[960px]:w-[280px] lg:w-[320px]">
             {/* Mobile list switcher */}
-            <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800/80 bg-[#12161f] p-1 lg:hidden">
+            <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800/80 bg-[#12161f] p-1 min-[960px]:hidden">
               {(
                 [
-                  { key: 'watchlist', label: 'Takip listem', count: watchlist.length, active: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
-                  { key: 'rsi', label: 'Ana filtre', count: rsiPassedList.length, active: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+                  { key: 'watchlist', label: 'Takip Listem', count: watchlist.length, active: 'bg-blue-500/15 text-blue-300 border-blue-500/30' },
+                  { key: 'rsi', label: 'Ana Filtre', count: rsiPassedList.length, active: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
                 ] as const
               ).map((tab) => (
                 <button
@@ -248,18 +248,18 @@ export default function DashboardPage() {
                   role="tab"
                   aria-selected={mobileListTab === tab.key}
                   onClick={() => setMobileListTab(tab.key)}
-                  className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium transition-colors ${
+                  className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border py-2 text-xs font-medium max-sm:py-2.5 max-sm:text-[13px] transition-colors ${
                     mobileListTab === tab.key ? tab.active : 'border-transparent text-slate-500 hover:text-slate-300'
                   }`}
                 >
                   {tab.label}
-                  <span className="rounded-md bg-slate-800/70 px-1.5 py-0.5 font-data text-[10px]">{tab.count}</span>
+                  <span className="rounded-md bg-slate-800/70 px-1.5 py-0.5 font-data text-[10px] max-sm:text-[11px]">{tab.count}</span>
                 </button>
               ))}
             </div>
 
             <WatchlistPanel
-              className={mobileListTab === 'watchlist' ? '' : 'hidden lg:block'}
+              className={mobileListTab === 'watchlist' ? '' : 'hidden min-[960px]:block'}
               watchlist={watchlist}
               items={itemsBySymbol}
               selectedSymbol={selectedSymbol}
@@ -268,7 +268,7 @@ export default function DashboardPage() {
               onRemove={(symbol) => handleToggleWatchlist(symbol, true)}
             />
             <PrimaryFilterPanel
-              className={mobileListTab === 'rsi' ? '' : 'hidden lg:block'}
+              className={mobileListTab === 'rsi' ? '' : 'hidden min-[960px]:block'}
               items={rsiPassedList}
               waiting={overview?.primary_waiting ?? []}
               failed={overview?.primary_failed ?? []}

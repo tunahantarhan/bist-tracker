@@ -68,7 +68,6 @@ export default function SignalFeed({
       <PanelHeader
         icon={Activity}
         title="Bugünün Sinyal Akışı"
-        subtitle="Ana filtrede bugün olanlar, en yeni üstte. Satıra tıklayınca hisse açılır."
         accent="blue"
         right={<span className="font-data text-[11px] text-slate-500">{today} · {events.length} olay</span>}
       />
@@ -96,7 +95,7 @@ export default function SignalFeed({
                     <span className="block truncate text-sm text-slate-200">
                       <span className="font-data font-semibold text-slate-100">{e.symbol}</span> · {title}
                     </span>
-                    <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500">{detail}</span>
+                    <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500 max-sm:text-xs">{detail}</span>
                   </span>
                   <span className="flex flex-col items-end gap-1">
                     <span className={`rounded-md border border-slate-800 px-2 py-0.5 font-data text-[10px] uppercase tracking-[0.16em] ${kind.badge}`}>

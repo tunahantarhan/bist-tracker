@@ -408,13 +408,13 @@ export function RulePreview({
 
       <div className="px-2 pb-2 pt-3 sm:px-3">
         {loading ? (
-          <div className="flex h-[505px] items-center justify-center gap-2 font-data text-xs text-slate-600">
+          <div className="flex h-[425px] sm:h-[550px] items-center justify-center gap-2 font-data text-xs text-slate-600">
             <Loader2 className="h-4 w-4 animate-spin text-blue-500" /> {symbol} hesaplanıyor
           </div>
         ) : data?.candles?.length ? (
-          <ChartWrapper key={`${symbol}-${config.interval}-${config.period}`} candles={data.candles} indicators={data.indicators} rsiPane={data.rsi_pane} height={340} />
+          <ChartWrapper key={`${symbol}-${config.interval}-${config.period}`} candles={data.candles} indicators={data.indicators} rsiPane={data.rsi_pane} heightClass="h-[260px] sm:h-[340px]" />
         ) : (
-          <div className="flex h-[505px] items-center justify-center text-sm text-slate-500">Grafik verisi bulunamadı.</div>
+          <div className="flex h-[425px] sm:h-[550px] items-center justify-center text-sm text-slate-500">Grafik verisi bulunamadı.</div>
         )}
       </div>
     </Panel>

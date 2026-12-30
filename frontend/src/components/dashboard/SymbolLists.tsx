@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Activity, Bookmark, Clock3, Filter, Loader2, Sparkles, TrendingDown, X } from 'lucide-react';
+import { Activity, Bookmark, ChevronDown, Clock3, Filter, Loader2, TrendingDown, X } from 'lucide-react';
 import type { MarketWideState, PrimaryFilterInfo, StockOverviewItem } from '@/services/api';
+import FadeText from '@/components/ui/FadeText';
 import ScoreGauge from '@/components/ui/ScoreGauge';
 import { tfLabel } from '@/lib/timeframes';
 import { failureRuleText, formatUnix, primaryFilterSteps } from '@/lib/primaryFilter';
@@ -33,15 +34,15 @@ function SymbolRow({
         selected ? `${ACCENT[accent].ring} bg-slate-800/50` : 'border-l-transparent hover:bg-slate-800/25'
       }`}
     >
-      <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-3 py-2.5 pl-3.5 pr-2 text-left">
-        <span className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-2">
-            <span className="font-data text-sm font-semibold text-slate-100">{symbol}</span>
+      <button type="button" onClick={onSelect} className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-5 py-2.5 pl-3.5 pr-2 text-left max-sm:gap-7">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex items-baseline gap-2">
+            <span className="font-data text-sm font-semibold text-slate-100 max-sm:text-base">{symbol}</span>
             {changePct !== undefined && (
-              <span className={`font-data text-[10px] ${changePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{formatPct(changePct)}</span>
+              <span className={`font-data text-[10px] max-sm:text-[11px] ${changePct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>{formatPct(changePct)}</span>
             )}
           </span>
-          <span className="truncate text-[11px] text-slate-500">{name || symbol}</span>
+          <FadeText className="text-[11px] text-slate-500 max-sm:text-xs">{name || symbol}</FadeText>
         </span>
         {right}
       </button>
@@ -74,7 +75,6 @@ export function WatchlistPanel({
       <PanelHeader
         icon={Bookmark}
         title="Takip Listem"
-        subtitle="Skorlar her taramada güncellenir"
         accent="blue"
         count={watchlist.length}
         open={open}
@@ -86,7 +86,7 @@ export function WatchlistPanel({
             Listeniz boş. Üstteki aramadan hisse bulup <span className="text-slate-300">+</span> ile ekleyin.
           </EmptyRow>
         ) : (
-          <ul className="scrollbar-hide max-h-[260px] divide-y divide-slate-800/60 overflow-y-auto lg:max-h-[340px]">
+          <ul className="scrollbar-hide max-h-[380px] divide-y divide-slate-800/60 overflow-y-auto min-[960px]:max-h-[340px]">
             {watchlist.map((symbol) => {
               const item = items[symbol];
               const busy = !!pending[symbol];
@@ -107,7 +107,7 @@ export function WatchlistPanel({
                       onClick={() => onRemove(symbol)}
                       title="Takip listesinden çıkar"
                       aria-label={`${symbol} takip listesinden çıkar`}
-                      className="mr-2.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-all hover:bg-rose-500/10 hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-50 lg:opacity-0 lg:focus-visible:opacity-100 lg:group-hover:opacity-100"
+                      className="mr-2.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-all hover:bg-rose-500/10 hover:text-rose-400 disabled:cursor-not-allowed disabled:opacity-50 lg:opacity-0 lg:focus-visible:opacity-100 lg:group-hover:opacity-100 pointer-coarse:opacity-100!"
                     >
                       {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <X className="h-3.5 w-3.5" />}
                     </button>
@@ -153,7 +153,7 @@ function MarketWideNote({ state }: { state: MarketWideState }) {
   );
 }
 
-const LIST_CLASS = 'scrollbar-hide max-h-[260px] divide-y divide-slate-800/60 overflow-y-auto overflow-x-hidden lg:max-h-[340px]';
+const LIST_CLASS = 'scrollbar-hide max-h-[380px] divide-y divide-slate-800/60 overflow-y-auto overflow-x-hidden min-[960px]:max-h-[340px]';
 
 export function PrimaryFilterPanel({
   items,
@@ -197,7 +197,6 @@ export function PrimaryFilterPanel({
   ].filter((t) => t.key === 'passed' || t.count > 0);
   // an emptied list falls back to the passed tab
   const view: PrimaryTab = tabs.some((t) => t.key === tab) ? tab : 'passed';
-  const confirm = info?.confirm;
   const wide = marketWide?.active ? marketWide : null;
 
   return (
@@ -205,7 +204,6 @@ export function PrimaryFilterPanel({
       <PanelHeader
         icon={Filter}
         title="Ana Filtre"
-        subtitle={confirm ? `${tfLabel(timeframe)} RSI kırılımı + ${confirm.label} teyidi` : `${tfLabel(timeframe, 'long')} RSI kırılımı`}
         accent="amber"
         count={items.length}
         open={open}
@@ -232,11 +230,11 @@ export function PrimaryFilterPanel({
                       aria-selected={active}
                       onClick={() => setTab(t.key)}
                       title={t.hint}
-                      className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 py-1.5 font-data text-[10px] uppercase tracking-[0.16em] transition-colors ${
+                      className={`flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-1 py-1.5 text-[11px] font-medium max-sm:py-2 max-sm:text-xs transition-colors ${
                         active ? t.activeClass : 'text-slate-500 hover:bg-slate-800/40 hover:text-slate-300'
                       }`}
                     >
-                      <Icon className="h-3 w-3" />
+                      <Icon className="h-3 w-3 min-[960px]:max-lg:hidden" />
                       {t.label}
                       <span className={active ? 'opacity-90' : 'text-slate-600'}>{t.count}</span>
                     </button>
@@ -337,9 +335,10 @@ export function PrimaryFilterPanel({
             type="button"
             onClick={() => setInfoOpen((v) => !v)}
             aria-expanded={infoOpen}
-            className="flex w-full cursor-pointer items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium text-amber-400/80 transition-colors hover:text-amber-300"
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 py-2.5 text-[11px] font-medium text-amber-400/80 max-sm:py-3 max-sm:text-xs transition-colors hover:bg-amber-500/10 hover:text-amber-300"
           >
-            <Sparkles className="h-3 w-3" /> Filtre nasıl çalışır?
+            Filtre nasıl çalışır?
+            <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-300 ${infoOpen ? 'rotate-180' : ''}`} />
           </button>
           <Collapsible open={infoOpen}>
             <div className="space-y-2.5 border-t border-slate-800/70 bg-amber-500/[0.03] px-4 py-3.5 text-xs leading-relaxed text-slate-400">

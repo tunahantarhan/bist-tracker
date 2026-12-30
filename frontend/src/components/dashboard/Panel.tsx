@@ -10,6 +10,11 @@ export const ACCENT = {
   slate: { text: 'text-slate-400', soft: 'bg-slate-800/60', border: 'border-slate-700', bar: 'bg-slate-500', ring: 'border-l-slate-400' },
 } as const;
 
+/** Stock action buttons (watch, alarm, chart studio): one size, one font; the tone is added by state. */
+export const ACTION_BUTTON =
+  'inline-flex h-8 max-sm:h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 text-xs font-medium transition-colors';
+export const ACTION_BUTTON_IDLE = 'border-slate-700 bg-[#161b26] text-slate-300 hover:bg-slate-800 hover:text-white';
+
 export function Panel({ children, className = '' }: { children: React.ReactNode; className?: string }) {
   return <section className={`overflow-hidden rounded-2xl border border-slate-800/80 bg-[#12161f] ${className}`}>{children}</section>;
 }
@@ -55,7 +60,7 @@ export function PanelHeader({
         <div className="min-w-0 text-left">
           <Heading>{title}</Heading>
           {subtitle && (
-            <p className="mt-0.5 truncate text-[11px] text-slate-500" title={typeof subtitle === 'string' ? subtitle : undefined}>
+            <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-500 sm:block sm:truncate" title={typeof subtitle === 'string' ? subtitle : undefined}>
               {subtitle}
             </p>
           )}

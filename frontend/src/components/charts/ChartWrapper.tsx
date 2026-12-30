@@ -9,16 +9,22 @@ import { Candle, IndicatorOverlay, RsiPaneData } from '@/services/api';
 import { barAtOrBefore, formatChartTime, onCandleBars, toSeriesData } from './chartData';
 import { Eye, EyeOff } from 'lucide-react';
 
+/** Price pane height, shared with the loading placeholders */
+export const CHART_HEIGHT_CLASS = 'h-[260px] sm:h-[420px]';
+
 interface ChartWrapperProps {
   candles: Candle[];
   indicators?: IndicatorOverlay[];
   rsiPane?: RsiPaneData;
-  height?: number;
+  /** Tailwind height classes of the price pane; shorter on phones, where the chart studio is the big view */
+  heightClass?: string;
   headerAction?: ReactNode; // Optional slot for alert dropdowns or extra controls
   /** Horizontal levels on the price pane, e.g. the signal price and its failure threshold */
   priceLines?: ChartPriceLine[];
   /** Events pinned to the bar they happened in (signal, confirmation, failure) */
   markers?: ChartMarker[];
+  /** Only the default overlays with a plain legend and one time axis; the full tools are in the chart studio */
+  simple?: boolean;
 }
 
 export interface ChartPriceLine {
@@ -64,10 +70,11 @@ export default function ChartWrapper({
   candles,
   indicators = [],
   rsiPane,
-  height = 320,
+  heightClass = CHART_HEIGHT_CLASS,
   headerAction,
   priceLines,
   markers,
+  simple = false,
 }: ChartWrapperProps) {
   const mainChartContainerRef = useRef<HTMLDivElement>(null);
   const priceLineRefs = useRef<IPriceLine[]>([]);
@@ -98,8 +105,10 @@ export default function ChartWrapper({
     if (!chartRefs.current) {
       const mainChart = createChart(mainChartContainerRef.current, {
         ...CHART_THEME,
+        // the RSI pane below shows the same dates
+        ...(simple && rsiPane?.rsi?.length ? { timeScale: { ...CHART_THEME.timeScale, visible: false } } : {}),
         width: initialWidth,
-        height,
+        height: mainChartContainerRef.current.clientHeight,
         grid: { vertLines: { color: 'rgba(30, 41, 59, 0.4)' }, horzLines: { color: 'rgba(30, 41, 59, 0.4)' } },
       });
       const candleSeries = mainChart.addSeries(CandlestickSeries, {
@@ -113,8 +122,9 @@ export default function ChartWrapper({
       if (rsiChartContainerRef.current && rsiPane) {
         const rsi = createChart(rsiChartContainerRef.current, {
           ...CHART_THEME,
+          layout: { ...CHART_THEME.layout, attributionLogo: false }, // shown once, on the price pane
           width: rsiChartContainerRef.current.clientWidth || initialWidth,
-          height: 165,
+          height: rsiChartContainerRef.current.clientHeight,
           grid: { vertLines: { color: 'rgba(30, 41, 59, 0.35)' }, horzLines: { color: 'rgba(30, 41, 59, 0.35)' } },
         });
         const rsiLine = rsi.addSeries(LineSeries, { color: '#a855f7', lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
@@ -123,7 +133,7 @@ export default function ChartWrapper({
           { price: 50, color: 'rgba(148, 163, 184, 0.30)' },
           { price: 30, color: 'rgba(148, 163, 184, 0.45)' },
         ].forEach((lvl) => {
-          rsiLine.createPriceLine({ price: lvl.price, color: lvl.color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true });
+          rsiLine.createPriceLine({ price: lvl.price, color: lvl.color, lineWidth: 1, lineStyle: 2, axisLabelVisible: !simple || lvl.price !== 50 });
         });
         trendSeries = rsi.addSeries(LineSeries, { color: '#3b82f6', lineWidth: 2, priceLineVisible: false, lastValueVisible: true });
 
@@ -173,7 +183,7 @@ export default function ChartWrapper({
     }
     // visibleKey captures every visibility change; isVisible itself is recreated each render
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [candles, indicators, rsiPane, height, visibleKey]);
+  }, [candles, indicators, rsiPane, visibleKey]);
 
   // Signal levels: full-width price lines with their value on the axis
   const priceLinesKey = JSON.stringify(priceLines ?? []);
@@ -263,12 +273,14 @@ export default function ChartWrapper({
     };
   }, []);
 
-  // Keep chart width in sync with the container
+  // Keep the chart size in sync with the container (heights change at the phone breakpoint)
   useEffect(() => {
     const updateDimensions = () => {
       if (!chartRefs.current) return;
-      if (mainChartContainerRef.current) chartRefs.current.mainChart.applyOptions({ width: mainChartContainerRef.current.clientWidth });
-      if (rsiChartContainerRef.current) chartRefs.current.rsiChart?.applyOptions({ width: rsiChartContainerRef.current.clientWidth });
+      const main = mainChartContainerRef.current;
+      const rsi = rsiChartContainerRef.current;
+      if (main) chartRefs.current.mainChart.applyOptions({ width: main.clientWidth, height: main.clientHeight });
+      if (rsi) chartRefs.current.rsiChart?.applyOptions({ width: rsi.clientWidth, height: rsi.clientHeight });
     };
     const resizeObserver = new ResizeObserver(() => requestAnimationFrame(updateDimensions));
     if (mainChartContainerRef.current) resizeObserver.observe(mainChartContainerRef.current);
@@ -278,80 +290,107 @@ export default function ChartWrapper({
 
   return (
     <div className="w-full space-y-2 overflow-hidden">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/60">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {indicators.map((ind, idx) => {
-            const visible = isVisible(ind.name, idx);
-            return (
+      {simple ? (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 px-2 text-[11px] text-slate-400">
+          {indicators.filter((ind, idx) => isVisible(ind.name, idx)).map((ind) => (
+            <li key={ind.name} className="flex items-center gap-1.5">
+              <span className="h-0.5 w-3 rounded-full" style={{ backgroundColor: ind.color }} />
+              {ind.name}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-800/60">
+          <div className="scrollbar-hide flex min-w-0 flex-1 items-center gap-1.5 max-sm:overflow-x-auto max-sm:[mask-image:linear-gradient(to_right,black_calc(100%-1.5rem),transparent)] max-sm:pr-5 sm:flex-wrap">
+            {indicators.map((ind, idx) => {
+              const visible = isVisible(ind.name, idx);
+              return (
+                <button
+                  key={ind.name}
+                  type="button"
+                  onClick={() => toggleSingleIndicator(ind.name, idx)}
+                  title={visible ? 'Grafikte Gizle' : 'Grafikte Göster'}
+                  className={`flex shrink-0 items-center space-x-1.5 whitespace-nowrap rounded-md border px-2 py-1 text-[11px] font-mono transition-all cursor-pointer select-none ${
+                    visible
+                      ? 'bg-[#161b26] border-slate-700 text-slate-100 shadow-sm'
+                      : 'bg-[#0b0e14]/40 border-slate-800/60 text-slate-500 opacity-60 hover:opacity-90'
+                  }`}
+                >
+                  <span
+                    className="h-2 w-2 rounded-full shrink-0 transition-transform"
+                    style={{
+                      backgroundColor: visible ? ind.color : '#475569',
+                      transform: visible ? 'scale(1)' : 'scale(0.8)',
+                    }}
+                  />
+                  <span className={visible ? '' : 'line-through'}>{ind.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center space-x-2 shrink-0">
+            {headerAction}
+
+            {indicators.length > 0 && (
               <button
-                key={ind.name}
                 type="button"
-                onClick={() => toggleSingleIndicator(ind.name, idx)}
-                title={visible ? 'Grafikte Gizle' : 'Grafikte Göster'}
-                className={`flex items-center space-x-1.5 rounded-md border px-2 py-1 text-[11px] font-mono transition-all cursor-pointer select-none ${
-                  visible
-                    ? 'bg-[#161b26] border-slate-700 text-slate-100 shadow-sm'
-                    : 'bg-[#0b0e14]/40 border-slate-800/60 text-slate-500 opacity-60 hover:opacity-90'
-                }`}
+                onClick={handleToggleAll}
+                title={activeCount > 0 ? 'Çizgileri gizle' : 'Tüm çizgileri göster'}
+                className="flex items-center space-x-1.5 rounded-md border border-slate-700/80 bg-[#161b26] hover:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors cursor-pointer shrink-0"
               >
-                <span
-                  className="h-2 w-2 rounded-full shrink-0 transition-transform"
-                  style={{
-                    backgroundColor: visible ? ind.color : '#475569',
-                    transform: visible ? 'scale(1)' : 'scale(0.8)',
-                  }}
-                />
-                <span className={visible ? '' : 'line-through'}>{ind.name}</span>
+                {activeCount > 0 ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5 text-slate-400" />
+                    <span>
+                      <span className="hidden sm:inline">Çizgileri </span>Gizle ({activeCount}/{indicators.length})
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5 text-blue-400" />
+                    <span>Tümünü Göster</span>
+                  </>
+                )}
               </button>
-            );
-          })}
+            )}
+          </div>
         </div>
-
-        <div className="flex items-center space-x-2 shrink-0">
-          {headerAction}
-
-          {indicators.length > 0 && (
-            <button
-              type="button"
-              onClick={handleToggleAll}
-              className="flex items-center space-x-1.5 rounded-md border border-slate-700/80 bg-[#161b26] hover:bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-300 transition-colors cursor-pointer shrink-0"
-            >
-              {activeCount > 0 ? (
-                <>
-                  <EyeOff className="h-3.5 w-3.5 text-slate-400" />
-                  <span>Çizgileri Gizle ({activeCount}/{indicators.length})</span>
-                </>
-              ) : (
-                <>
-                  <Eye className="h-3.5 w-3.5 text-blue-400" />
-                  <span>Tümünü Göster</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </div>
+      )}
 
       <div className="relative w-full">
-        <div ref={mainChartContainerRef} className="w-full" />
+        <div ref={mainChartContainerRef} className={`w-full ${heightClass}`} />
       </div>
 
       {rsiPane && rsiPane.rsi && rsiPane.rsi.length > 0 && (
         <div className="relative w-full pt-2 border-t border-slate-800/80">
-          <div className="absolute top-3 left-2 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
-            <div className="flex items-center space-x-1.5 rounded bg-[#0b0e14]/85 border border-slate-800 px-2 py-0.5 text-[11px] font-mono text-purple-300">
-              <span className="h-2 w-2 rounded-full bg-purple-500" />
-              <span>RSI (14)</span>
+          {simple ? (
+            <ul className="mb-1 flex flex-wrap gap-x-4 gap-y-1 px-2 text-[11px] text-slate-400">
+              <li className="flex items-center gap-1.5">
+                <span className="h-0.5 w-3 rounded-full bg-purple-500" /> RSI (14)
+              </li>
+              {rsiPane.trendline?.length > 1 && (
+                <li className="flex items-center gap-1.5">
+                  <span className="h-0.5 w-3 rounded-full bg-blue-500" /> Düşen trend çizgisi
+                </li>
+              )}
+            </ul>
+          ) : (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center space-x-1.5 rounded bg-[#0b0e14]/85 border border-slate-800 px-2 py-0.5 text-[11px] font-mono text-purple-300">
+                <span className="h-2 w-2 rounded-full bg-purple-500" />
+                <span>RSI (14)</span>
+              </div>
+              <div className="flex min-w-0 items-center space-x-1.5 rounded bg-[#0b0e14]/85 border border-blue-500/30 px-2 py-0.5 text-[11px] font-mono text-blue-400">
+                <span className="h-2 w-2 shrink-0 rounded-full bg-blue-500" />
+                <span>
+                  Düşen Trend Çizgisi {rsiPane.slope ? `(Eğim: ${rsiPane.slope})` : ''}
+                  {rsiPane.trend_note && <span className="text-slate-400"> · {rsiPane.trend_note}</span>}
+                </span>
+              </div>
             </div>
-            <div className="flex items-center space-x-1.5 rounded bg-[#0b0e14]/85 border border-blue-500/30 px-2 py-0.5 text-[11px] font-mono text-blue-400">
-              <span className="h-2 w-2 rounded-full bg-blue-500" />
-              <span>
-                Düşen Trend Çizgisi {rsiPane.slope ? `(Eğim: ${rsiPane.slope})` : ''}
-                {rsiPane.trend_note && <span className="text-slate-400"> · {rsiPane.trend_note}</span>}
-              </span>
-            </div>
-          </div>
-          <div ref={rsiChartContainerRef} className="w-full" />
+          )}
+          <div ref={rsiChartContainerRef} className="h-[120px] w-full sm:h-[165px]" />
         </div>
       )}
     </div>
