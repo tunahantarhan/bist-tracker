@@ -5,7 +5,7 @@ import { Activity, ArrowRight, Database, HeartPulse, Server, Sliders, UserPlus, 
 import type { AdminUserItem, DataPipelineStats, MarketOverviewResponse } from '@/services/api';
 import type { Rule } from '@/types';
 import MarketPulse from '@/components/dashboard/MarketPulse';
-import { Eyebrow, Panel, PanelHeader } from '@/components/dashboard/Panel';
+import { Panel, PanelHeader } from '@/components/dashboard/Panel';
 import { isBistOpen } from '@/lib/scanSummary';
 import { relativeTime } from '@/lib/time';
 import type { AdminSection } from './AdminShell';
@@ -221,8 +221,7 @@ export default function OverviewSection({
         />
         <div className="relative flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <Eyebrow className="text-emerald-400">Yönetim konsolu</Eyebrow>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-50 sm:text-3xl">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-50 sm:text-3xl">
               {greeting()}
               {firstName ? `, ${firstName}` : ''}.
             </h2>
@@ -245,9 +244,9 @@ export default function OverviewSection({
 
       <MarketPulse overview={overview} />
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[1.2fr_1fr]">
+      <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2 xl:grid-cols-[1.2fr_1fr]">
         <Panel>
-          <PanelHeader icon={HeartPulse} title="Sistem Sağlığı" subtitle="Otomatik kontroller" accent={issues ? 'amber' : 'emerald'} />
+          <PanelHeader icon={HeartPulse} title="Sistem Sağlığı" accent={issues ? 'amber' : 'emerald'} />
           <ul className="divide-y divide-slate-800/60">
             {checks.map((c) => {
               const l = LEVEL[c.level];

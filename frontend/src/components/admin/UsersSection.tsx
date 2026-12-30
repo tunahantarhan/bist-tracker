@@ -158,7 +158,7 @@ function Actions({
   onResendInvite: (u: AdminUserItem) => void;
 }) {
   return (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex items-center justify-end gap-1 empty:hidden">
       {busy && <Loader2 className="mr-1 h-4 w-4 animate-spin text-slate-500" />}
       {!user.last_login_at && user.is_verified && user.is_active && !isSelf && (
         <button
@@ -269,7 +269,7 @@ export default function UsersSection({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { label: 'Toplam kullanıcı', value: counts.all, tone: 'text-slate-50' },
           { label: 'Aktif', value: counts.all - counts.suspended, tone: 'text-emerald-300' },
@@ -289,7 +289,7 @@ export default function UsersSection({
         <PanelHeader icon={Users} title="Kullanıcı Listesi" subtitle="Paket, erişim ve güvenlik durumu" accent="emerald" count={visible.length} />
 
         <div className="flex flex-col gap-3 border-b border-slate-800/80 p-4 md:flex-row md:items-center md:justify-between">
-          <div role="tablist" className="flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-[#0d1118] p-0.5">
+          <div role="tablist" className="flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-[#0d1118] p-0.5 max-sm:grid max-sm:grid-cols-2">
             {FILTERS.map((f) => (
               <button
                 key={f.key}
@@ -297,7 +297,7 @@ export default function UsersSection({
                 role="tab"
                 aria-selected={filter === f.key}
                 onClick={() => setFilter(f.key)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs max-sm:justify-center transition-colors ${
                   filter === f.key ? 'bg-slate-700/80 text-white' : 'text-slate-500 hover:text-slate-200'
                 }`}
               >
@@ -329,10 +329,10 @@ export default function UsersSection({
           <p className="px-4 py-14 text-center text-sm text-slate-500">Bu filtreyle eşleşen kullanıcı yok.</p>
         ) : (
           <>
-            {/* Mobile cards */}
-            <ul className="divide-y divide-slate-800/60 md:hidden">
+            {/* Cards until the table fits beside the sidebar */}
+            <ul className="grid grid-cols-1 md:grid-cols-2 xl:hidden">
               {visible.map((u) => (
-                <li key={u.id} className="space-y-3 p-4">
+                <li key={u.id} className="space-y-3 border-b border-slate-800/60 p-4 md:odd:border-r">
                   <div className="flex items-start gap-3">
                     <Avatar user={u} />
                     <div className="min-w-0 flex-1">
@@ -357,7 +357,7 @@ export default function UsersSection({
             </ul>
 
             {/* Desktop table */}
-            <div className="hidden overflow-x-auto md:block">
+            <div className="hidden overflow-x-auto xl:block">
               <table className="w-full min-w-[820px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-800/80 font-data text-[10px] uppercase tracking-[0.16em] text-slate-500">

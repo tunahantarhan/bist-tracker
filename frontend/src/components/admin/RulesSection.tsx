@@ -284,7 +284,7 @@ export function ScoringRules({
                   <span className={`font-data text-sm font-semibold ${rule.is_active ? 'text-blue-300' : 'text-slate-600'}`}>
                     +{Number(rule.score_impact).toFixed(1)}
                   </span>
-                  <div className="flex gap-0.5 opacity-100 transition-opacity lg:opacity-0 lg:focus-within:opacity-100 lg:group-hover:opacity-100">
+                  <div className="flex gap-0.5 opacity-100 transition-opacity lg:opacity-0 lg:focus-within:opacity-100 lg:group-hover:opacity-100 pointer-coarse:opacity-100!">
                     <button
                       type="button"
                       onClick={() => onEdit(rule)}

@@ -336,7 +336,7 @@ function AdminConsole() {
           ) : (
             <div className="space-y-6">
               <WeightBalance rules={rules} />
-              <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+              <div className="grid grid-cols-1 items-start gap-6 min-[1880px]:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
                 <div className="space-y-6">
                   {primaryRule && <PrimaryFilterCard rule={primaryRule} onEdit={setEditingRule} onToggle={handleToggleRule} />}
                   <ScoringRules
@@ -348,7 +348,7 @@ function AdminConsole() {
                     seeding={seeding}
                   />
                 </div>
-                <div className="xl:sticky xl:top-24">
+                <div className="min-[1880px]:sticky min-[1880px]:top-24">
                   <RulePreview
                     universe={catalog}
                     symbol={previewSymbol}
