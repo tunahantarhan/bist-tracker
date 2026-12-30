@@ -8,7 +8,7 @@ import { formatPct, formatPrice } from '@/components/dashboard/Panel';
 import { tfLabel } from '@/lib/timeframes';
 import { PRIMARY_BADGE_TONES, SIGNAL_COLORS, formatBarTime, formatUnix, primaryFilterBadge, signalLevels } from '@/lib/primaryFilter';
 import { Section, Seg, ToggleRow } from './StudioControls';
-import type { ChartType, Drawing, StudioTheme } from './StudioChart';
+import { DRAW_COLORS, drawColorIndex, type ChartType, type Drawing, type StudioTheme } from './StudioChart';
 
 export interface StudioPrefs {
   theme: StudioTheme;
@@ -67,6 +67,8 @@ export function ToolsPanel({
   hasSignal,
   drawings,
   daily,
+  onHighlight,
+  onRecolor,
   onRemoveDrawing,
   onClearDrawings,
 }: {
@@ -78,6 +80,8 @@ export function ToolsPanel({
   hasSignal: boolean;
   drawings: Drawing[];
   daily: boolean;
+  onHighlight: (id: string | null) => void;
+  onRecolor: (id: string) => void;
   onRemoveDrawing: (id: string) => void;
   onClearDrawings: () => void;
 }) {
@@ -169,19 +173,36 @@ export function ToolsPanel({
           </p>
         ) : (
           <ul className="space-y-0.5">
-            {drawings.map((d) => (
-              <li key={d.id} className="group flex items-center gap-2 rounded-md px-1.5 py-1.5 hover:bg-s-hover">
-                {d.kind === 'hline' ? <Minus className="h-3.5 w-3.5 text-amber-500" /> : <Slash className="h-3.5 w-3.5 text-amber-500" />}
+            {drawings.map((d, i) => (
+              <li
+                key={d.id}
+                onMouseEnter={() => onHighlight(d.id)}
+                onMouseLeave={() => onHighlight(null)}
+                className="group flex items-center gap-2 rounded-md px-1.5 py-1.5 hover:bg-s-hover"
+              >
+                <button
+                  type="button"
+                  onClick={() => onRecolor(d.id)}
+                  title="Rengi değiştir"
+                  aria-label="Çizimin rengini değiştir"
+                  className="cursor-pointer rounded p-1 hover:bg-s-active"
+                  style={{ color: DRAW_COLORS[prefs.theme][drawColorIndex(d, i)] }}
+                >
+                  {d.kind === 'hline' ? <Minus className="h-3.5 w-3.5" strokeWidth={3} /> : <Slash className="h-3.5 w-3.5" strokeWidth={3} />}
+                </button>
                 <span className="min-w-0 flex-1">
                   <span className="block text-xs text-s-strong">{d.kind === 'hline' ? 'Yatay Seviye' : 'Trend Çizgisi'}</span>
                   <span className="block truncate font-data text-[10px] text-s-faint">{drawingLabel(d, daily)}</span>
                 </span>
                 <button
                   type="button"
-                  onClick={() => onRemoveDrawing(d.id)}
+                  onClick={() => {
+                    onHighlight(null);
+                    onRemoveDrawing(d.id);
+                  }}
                   title="Çizimi sil"
                   aria-label="Çizimi sil"
-                  className="cursor-pointer rounded p-1 text-s-faint opacity-0 transition-opacity hover:text-rose-500 focus-visible:opacity-100 group-hover:opacity-100"
+                  className="cursor-pointer rounded p-1 text-s-faint opacity-0 transition-opacity hover:text-rose-500 focus-visible:opacity-100 group-hover:opacity-100 pointer-coarse:opacity-100!"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>

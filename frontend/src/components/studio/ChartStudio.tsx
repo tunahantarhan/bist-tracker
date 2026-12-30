@@ -1,12 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   Camera,
   ChevronsRight,
   ExternalLink,
+  Info,
   Loader2,
   Magnet,
   Maximize,
@@ -14,14 +15,11 @@ import {
   Minus,
   Moon,
   MousePointer2,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
   ScanSearch,
   SearchX,
   ShieldAlert,
   Slash,
+  SlidersHorizontal,
   Sun,
   Trash2,
 } from 'lucide-react';
@@ -34,8 +32,8 @@ import { CHART_INTERVALS, CHART_PERIODS, chartStudioHref, withInterval, withPeri
 import { signalMarkers, signalPriceLines } from '@/lib/primaryFilter';
 import { tfLabel } from '@/lib/timeframes';
 import { usePersistentState } from '@/lib/usePersistentState';
-import StudioChart, { type DrawPoint, type DrawTool, type Drawing, type StudioChartHandle } from './StudioChart';
-import { Divider, IconButton, Seg } from './StudioControls';
+import StudioChart, { DRAW_COLORS, drawColorIndex, type DrawPoint, type DrawTool, type Drawing, type StudioChartHandle } from './StudioChart';
+import { Divider, IconButton, PanelButton, Seg, SidePanel } from './StudioControls';
 import { InfoPanel, ToolsPanel, overlayVisible, type StudioPrefs } from './StudioPanels';
 import SymbolPicker from './SymbolPicker';
 
@@ -60,10 +58,20 @@ const DEFAULT_PREFS: StudioPrefs = {
 const NO_PREFS: Partial<StudioPrefs> = {};
 const NO_DRAWINGS: Drawing[] = [];
 
-const TOOL_HINTS: Record<Exclude<DrawTool, 'cursor'>, string> = {
-  hline: 'Yatay seviye: bir fiyat seviyesine tıklayın',
-  trend: 'Trend çizgisi: başlangıç noktasına tıklayın',
-};
+const WIDE_QUERY = '(min-width: 1024px)';
+const TOUCH_QUERY = '(pointer: coarse)';
+
+function useMedia(query: string, serverValue: boolean): boolean {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      const media = window.matchMedia(query);
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    },
+    [query]
+  );
+  return useSyncExternalStore(subscribe, () => window.matchMedia(query).matches, () => serverValue);
+}
 
 function isTyping(target: EventTarget | null) {
   const el = target as HTMLElement | null;
@@ -87,8 +95,27 @@ export default function ChartStudio({ symbol, initialConfig }: { symbol: string;
   );
   const [drawings, setDrawings] = usePersistentState(DRAWINGS_KEY(symbol), NO_DRAWINGS);
 
+  // Below 1024px the side panels cover the chart: both start closed and only one opens at a time
+  const wide = useMedia(WIDE_QUERY, true);
+  const touch = useMedia(TOUCH_QUERY, false);
+  const [overlayPanel, setOverlayPanel] = useState<'left' | 'right' | null>(null);
+  const leftOpen = wide ? prefs.left : overlayPanel === 'left';
+  const rightOpen = wide ? prefs.right : overlayPanel === 'right';
+  const togglePanel = (side: 'left' | 'right') => {
+    if (wide) setPref(side, !prefs[side]);
+    else setOverlayPanel((open) => (open === side ? null : side));
+  };
+
   const [tool, setTool] = useState<DrawTool>('cursor');
   const [pending, setPending] = useState<DrawPoint | null>(null);
+  // Off: the cursor comes back after each drawing, so a stray click does not add another one
+  const [repeat, setRepeat] = useState(false);
+  const [highlightId, setHighlightId] = useState<string | null>(null);
+  // The next drawing takes the color used least on this chart
+  const nextColor = useMemo(() => {
+    const used = DRAW_COLORS.dark.map((_, c) => drawings.filter((d, i) => drawColorIndex(d, i) === c).length);
+    return used.indexOf(Math.min(...used));
+  }, [drawings]);
   const chartRef = useRef<StudioChartHandle>(null);
 
   // The payload is kept with the config it was fetched for, so a candle-size switch never shows old bars
@@ -136,6 +163,7 @@ export default function ChartStudio({ symbol, initialConfig }: { symbol: string;
     chartRef.current?.cancelDraw();
     setPending(null);
     setTool(next);
+    if (next === 'cursor') setRepeat(false);
   }, []);
 
   useEffect(() => {
@@ -154,17 +182,18 @@ export default function ChartStudio({ symbol, initialConfig }: { symbol: string;
 
   const changeConfig = (next: ChartConfig) => {
     setConfig(next);
+    setPending(null); // the chart is rebuilt for the new candles
     window.history.replaceState(null, '', chartStudioHref(symbol, next));
   };
   const openSymbol = (next: string) => router.push(chartStudioHref(next, config));
 
   const addDrawing = useCallback(
     (d: Drawing) => {
-      setDrawings((prev) => [...prev, d]);
+      setDrawings((prev) => [...prev, { ...d, color: nextColor }]);
       setPending(null);
-      if (d.kind === 'trend') setTool('cursor'); // one line per pick, like most chart tools
+      if (!repeat) setTool('cursor');
     },
-    [setDrawings]
+    [setDrawings, nextColor, repeat]
   );
 
   const screenshot = () => {
@@ -201,11 +230,13 @@ export default function ChartStudio({ symbol, initialConfig }: { symbol: string;
   return (
     <div className="studio flex h-dvh flex-col overflow-hidden bg-s-bg text-s-text" data-theme={prefs.theme}>
       {/* Top bar */}
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-s-line bg-s-surface px-2.5">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-s-line bg-s-surface px-2.5 max-lg:h-auto max-lg:flex-wrap max-lg:gap-y-1.5 max-lg:py-1.5">
         <Link href="/ana-sayfa" title={`${BRAND.name} paneline dön`} className="shrink-0 rounded-md p-0.5 transition-opacity hover:opacity-80">
           <BrandMark className="h-7 w-7" />
         </Link>
-        <Divider vertical />
+        <span className="flex max-sm:hidden">
+          <Divider vertical />
+        </span>
         <SymbolPicker symbol={symbol} name={data?.name} onPick={openSymbol} />
         {data && (
           <div className="hidden shrink-0 items-baseline gap-2 md:flex">
@@ -216,31 +247,31 @@ export default function ChartStudio({ symbol, initialConfig }: { symbol: string;
           </div>
         )}
 
-        <div className="mx-auto flex min-w-0 items-center gap-2 overflow-x-auto px-2">
+        <div className="scrollbar-hide mx-auto flex min-w-0 items-center gap-2 overflow-x-auto px-2 max-lg:order-last max-lg:w-full max-lg:gap-1.5 max-lg:px-0 max-lg:*:flex-1">
           <Seg label="Mum" options={CHART_INTERVALS} value={config.interval} onChange={(v) => changeConfig(withInterval(config, v))} />
           <Seg label="Aralık" options={CHART_PERIODS} value={config.period} onChange={(v) => changeConfig(withPeriod(config, v))} />
         </div>
 
-        <div className="flex shrink-0 items-center gap-0.5">
-          <IconButton
-            icon={prefs.left ? PanelLeftClose : PanelLeftOpen}
-            label={prefs.left ? 'Ayarlar panelini kapat' : 'Ayarlar panelini aç'}
-            onClick={() => setPref('left', !prefs.left)}
-          />
-          <IconButton
-            icon={prefs.right ? PanelRightClose : PanelRightOpen}
-            label={prefs.right ? 'Bilgi panelini kapat' : 'Bilgi panelini aç'}
-            onClick={() => setPref('right', !prefs.right)}
-          />
-          <Divider vertical />
-          <IconButton icon={Camera} label="Grafiği PNG olarak indir" onClick={screenshot} disabled={!data} />
-          <IconButton icon={fullscreen ? Minimize : Maximize} label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={toggleFullscreen} />
+        <div className="flex shrink-0 items-center gap-0.5 max-lg:ml-auto">
+          <span className="flex items-center gap-1.5 lg:hidden">
+            <PanelButton icon={SlidersHorizontal} label="Ayarlar" active={leftOpen} onClick={() => togglePanel('left')} />
+            <PanelButton icon={Info} label="Bilgi" active={rightOpen} onClick={() => togglePanel('right')} />
+            <span className="flex max-sm:hidden">
+              <Divider vertical />
+            </span>
+          </span>
+          <span className="flex max-sm:hidden">
+            <IconButton icon={Camera} label="Grafiği PNG olarak indir" onClick={screenshot} disabled={!data} />
+            <IconButton icon={fullscreen ? Minimize : Maximize} label={fullscreen ? 'Tam ekrandan çık' : 'Tam ekran'} onClick={toggleFullscreen} />
+          </span>
           <IconButton
             icon={light ? Moon : Sun}
             label={light ? 'Koyu temaya geç' : 'Açık temaya geç'}
             onClick={() => setPref('theme', light ? 'dark' : 'light')}
           />
-          <Divider vertical />
+          <span className="flex max-sm:hidden">
+            <Divider vertical />
+          </span>
           <a
             href={`/detay/${symbol}`}
             target="_blank"
@@ -267,11 +298,7 @@ export default function ChartStudio({ symbol, initialConfig }: { symbol: string;
           <IconButton icon={Trash2} label="Çizimleri sil" disabled={drawings.length === 0} onClick={() => setDrawings([])} />
         </nav>
 
-        {prefs.left && (
-          <aside
-            aria-label="Grafik ayarları"
-            className="absolute inset-y-0 left-11 z-20 w-64 overflow-y-auto border-r border-s-line bg-s-surface shadow-2xl lg:static lg:shadow-none"
-          >
+        <SidePanel side="left" title="Ayarlar" icon={SlidersHorizontal} open={leftOpen} docked={wide} onToggle={() => togglePanel('left')}>
             <ToolsPanel
               prefs={prefs}
               setPref={setPref}
@@ -281,11 +308,14 @@ export default function ChartStudio({ symbol, initialConfig }: { symbol: string;
               hasSignal={hasSignal}
               drawings={drawings}
               daily={daily}
+              onHighlight={setHighlightId}
+              onRecolor={(id) =>
+                setDrawings((prev) => prev.map((d, i) => (d.id === id ? { ...d, color: (drawColorIndex(d, i) + 1) % DRAW_COLORS.dark.length } : d)))
+              }
               onRemoveDrawing={(id) => setDrawings((prev) => prev.filter((d) => d.id !== id))}
               onClearDrawings={() => setDrawings([])}
             />
-          </aside>
-        )}
+        </SidePanel>
 
         <main className="relative min-w-0 flex-1">
           {data && data.candles?.length > 0 ? (
@@ -309,6 +339,8 @@ export default function ChartStudio({ symbol, initialConfig }: { symbol: string;
               markers={markers}
               drawings={drawings}
               tool={tool}
+              drawColor={DRAW_COLORS[prefs.theme][nextColor]}
+              highlightId={highlightId}
               onDraw={addDrawing}
               onPendingChange={setPending}
             />
@@ -325,21 +357,39 @@ export default function ChartStudio({ symbol, initialConfig }: { symbol: string;
           )}
 
           {tool !== 'cursor' && (
-            <div className="pointer-events-none absolute left-1/2 top-10 z-20 -translate-x-1/2 rounded-full border border-s-line bg-s-surface/95 px-3.5 py-1.5 text-[11px] text-s-text shadow-lg">
-              {tool === 'trend' && pending ? 'Trend çizgisi: bitiş noktasına tıklayın' : TOOL_HINTS[tool]}
-              <span className="text-s-faint"> · Esc ile çıkın</span>
+            <div className="pointer-events-none absolute inset-x-2 top-10 z-30 flex justify-center max-sm:bottom-10 max-sm:top-auto">
+              <div className="flex items-center gap-1 rounded-lg border border-s-line bg-s-surface py-1 pl-3 pr-1 text-xs text-s-text shadow-lg">
+                <span className="mr-2">
+                  {tool === 'hline' ? 'Yatay seviye: fiyata' : pending ? 'Trend çizgisi: bitiş noktasına' : 'Trend çizgisi: başlangıç noktasına'}{' '}
+                  {touch ? 'dokunun' : 'tıklayın'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRepeat((v) => !v)}
+                  aria-pressed={repeat}
+                  title="Açıkken araç, her çizimden sonra seçili kalır"
+                  className={`pointer-events-auto cursor-pointer whitespace-nowrap rounded-md px-2 py-1.5 transition-colors ${
+                    repeat ? 'bg-blue-500/15 text-blue-500' : 'text-s-muted hover:bg-s-hover hover:text-s-strong'
+                  }`}
+                >
+                  Art arda
+                </button>
+                <button
+                  type="button"
+                  onClick={() => pickTool('cursor')}
+                  title="Esc"
+                  className="pointer-events-auto cursor-pointer rounded-md px-2 py-1.5 text-s-muted transition-colors hover:bg-s-hover hover:text-s-strong"
+                >
+                  Vazgeç
+                </button>
+              </div>
             </div>
           )}
         </main>
 
-        {prefs.right && data && (
-          <aside
-            aria-label="Hisse bilgisi"
-            className="absolute inset-y-0 right-0 z-20 w-72 overflow-y-auto border-l border-s-line bg-s-surface shadow-2xl lg:static lg:shadow-none"
-          >
-            <InfoPanel data={data} symbol={symbol} theme={prefs.theme} watchlist={watchlist} onPick={openSymbol} />
-          </aside>
-        )}
+        <SidePanel side="right" title="Hisse Bilgisi" icon={Info} open={rightOpen} docked={wide} onToggle={() => togglePanel('right')}>
+          {data && <InfoPanel data={data} symbol={symbol} theme={prefs.theme} watchlist={watchlist} onPick={openSymbol} />}
+        </SidePanel>
       </div>
 
       {/* Status bar with the legal disclaimer (required on every page) */}

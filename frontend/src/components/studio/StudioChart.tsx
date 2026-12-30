@@ -14,6 +14,7 @@ import {
   createChart,
   createSeriesMarkers,
   type IChartApi,
+  type IPriceLine,
   type ISeriesApi,
   type MouseEventParams,
   type SeriesMarker,
@@ -30,7 +31,16 @@ export type ChartType = 'candles' | 'bars' | 'line' | 'area';
 export type DrawTool = 'cursor' | 'hline' | 'trend';
 /** A point on the price pane; `time` is chart time (the bar's start as lightweight-charts shows it) */
 export type DrawPoint = { time: number; price: number };
-export type Drawing = { id: string; kind: 'hline'; price: number } | { id: string; kind: 'trend'; a: DrawPoint; b: DrawPoint };
+/** `color` is an index into DRAW_COLORS, so a drawing keeps its color in both themes */
+export type Drawing = { id: string; color?: number } & ({ kind: 'hline'; price: number } | { kind: 'trend'; a: DrawPoint; b: DrawPoint });
+
+/** Colors no candle, average or signal line uses; each new drawing takes the least used one. */
+export const DRAW_COLORS = {
+  dark: ['#e2e8f0', '#a3e635', '#a78bfa', '#fde68a'],
+  light: ['#334155', '#4d7c0f', '#7c3aed', '#a16207'],
+} as const;
+/** Drawings saved before colors existed take one by their place in the list. */
+export const drawColorIndex = (d: Drawing, index: number) => (d.color ?? index) % DRAW_COLORS.dark.length;
 
 export interface StudioChartHandle {
   /** Whole history on screen */
@@ -48,13 +58,13 @@ export const STUDIO_PALETTE = {
     bg: '#0b0e14', text: '#8b98ab', grid: 'rgba(30, 41, 59, 0.45)', border: '#1e2635', crosshair: '#64748b',
     up: '#10b981', down: '#ef4444', line: '#60a5fa', area: 'rgba(96, 165, 250, 0.22)',
     rsi: '#a855f7', trend: '#3b82f6', level: 'rgba(148, 163, 184, 0.45)', mid: 'rgba(148, 163, 184, 0.22)',
-    volUp: 'rgba(16, 185, 129, 0.3)', volDown: 'rgba(239, 68, 68, 0.3)', draw: '#fbbf24', separator: '#1e2635',
+    volUp: 'rgba(16, 185, 129, 0.3)', volDown: 'rgba(239, 68, 68, 0.3)', separator: '#1e2635',
   },
   light: {
     bg: '#ffffff', text: '#5b6b82', grid: '#eef1f5', border: '#e1e6ee', crosshair: '#94a3b8',
     up: '#059669', down: '#dc2626', line: '#2563eb', area: 'rgba(37, 99, 235, 0.14)',
     rsi: '#9333ea', trend: '#2563eb', level: 'rgba(100, 116, 139, 0.5)', mid: 'rgba(100, 116, 139, 0.25)',
-    volUp: 'rgba(5, 150, 105, 0.22)', volDown: 'rgba(220, 38, 38, 0.22)', draw: '#d97706', separator: '#e1e6ee',
+    volUp: 'rgba(5, 150, 105, 0.22)', volDown: 'rgba(220, 38, 38, 0.22)', separator: '#e1e6ee',
   },
 } as const;
 
@@ -80,6 +90,8 @@ interface Hover {
 const price = (v: number) => v.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 2 });
 const roundPrice = (v: number) => Math.round(v * (v >= 1 ? 100 : 10000)) / (v >= 1 ? 100 : 10000);
+const CLICK_TOLERANCE_PX = 6;
+const PREVIEW_ALPHA = '99'; // hex alpha of a line that is not placed yet
 const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 /** Chart times are Istanbul wall-clock written as UTC, so they are formatted in UTC. */
@@ -119,6 +131,8 @@ export default function StudioChart({
   markers,
   drawings,
   tool,
+  drawColor,
+  highlightId,
   onDraw,
   onPendingChange,
 }: {
@@ -143,6 +157,10 @@ export default function StudioChart({
   markers: ChartMarker[];
   drawings: Drawing[];
   tool: DrawTool;
+  /** Color of the next drawing, shown by its preview */
+  drawColor: string;
+  /** Drawing to stress (hovered in the list) */
+  highlightId: string | null;
   onDraw: (drawing: Drawing) => void;
   onPendingChange: (point: DrawPoint | null) => void;
 }) {
@@ -151,17 +169,36 @@ export default function StudioChart({
   const seriesRef = useRef<ISeriesApi<SeriesType>[]>([]);
   const mainRef = useRef<ISeriesApi<SeriesType> | null>(null);
   const previewRef = useRef<ISeriesApi<'Line'> | null>(null);
+  const hoverLineRef = useRef<IPriceLine | null>(null);
+  const drawingRefs = useRef(new Map<string, (stressed: boolean) => void>());
   const pendingRef = useRef<DrawPoint | null>(null);
   const builtCountRef = useRef(0);
-  const barsRef = useRef<{ byTime: Map<number, Bar>; rsi: Map<number, number> }>({ byTime: new Map(), rsi: new Map() });
+  const barsRef = useRef<{ times: UTCTimestamp[]; byTime: Map<number, Bar>; rsi: Map<number, number> }>({ times: [], byTime: new Map(), rsi: new Map() });
   // Handlers subscribed once read the latest props through refs
-  const live = useRef({ tool, theme, onDraw, onPendingChange });
+  const live = useRef({ tool, drawColor, magnet, onDraw, onPendingChange });
   useEffect(() => {
-    live.current = { tool, theme, onDraw, onPendingChange };
+    live.current = { tool, drawColor, magnet, onDraw, onPendingChange };
   });
 
   const [hover, setHover] = useState<Hover | null>(null);
-  const [rsiTop, setRsiTop] = useState<number | null>(null);
+  // Pane heights and the price axis width, for the RSI legend and the drawing area
+  const [layout, setLayout] = useState<{ price: number; rsi: number | null; axis: number } | null>(null);
+  const measure = () => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const panes = chart.panes();
+    const next = {
+      price: panes[0].getHeight(),
+      rsi: panes.length > 1 ? panes[1].getHeight() : null,
+      axis: chart.priceScale('right', 0).width(),
+    };
+    setLayout((prev) => (prev && prev.price === next.price && prev.rsi === next.rsi && prev.axis === next.axis ? prev : next));
+  };
+
+  const removeHoverLine = () => {
+    if (hoverLineRef.current) mainRef.current?.removePriceLine(hoverLineRef.current);
+    hoverLineRef.current = null;
+  };
 
   const removePreview = () => {
     const chart = chartRef.current;
@@ -179,6 +216,7 @@ export default function StudioChart({
     cancelDraw: () => {
       pendingRef.current = null;
       removePreview();
+      removeHoverLine();
     },
   }));
 
@@ -195,13 +233,40 @@ export default function StudioChart({
     });
     chartRef.current = chart;
 
-    const onClick = (param: MouseEventParams<Time>) => {
-      const { tool } = live.current;
+    // The price-pane point under the pointer; beside the first and last bar it takes the nearest one
+    const pointAt = (spot: { x: number; y: number } | undefined): DrawPoint | null => {
       const main = mainRef.current;
-      if (tool === 'cursor' || !main || !param.point || param.time == null || (param.paneIndex ?? 0) !== 0) return;
-      const at = main.coordinateToPrice(param.point.y);
-      if (at == null) return;
-      const point = { time: Number(param.time), price: roundPrice(at) };
+      const { times, byTime } = barsRef.current;
+      if (!main || !spot || times.length === 0) return null;
+      const logical = chart.timeScale().coordinateToLogical(spot.x);
+      const at = main.coordinateToPrice(spot.y);
+      if (logical == null || at == null) return null;
+      const time = Number(times[Math.min(times.length - 1, Math.max(0, Math.round(logical)))]);
+      const close = byTime.get(time)?.close;
+      return { time, price: live.current.magnet && close != null ? close : roundPrice(at) };
+    };
+
+    // Own click detection: the library drops a second click within half a second as a double click,
+    // which would lose the end point of a quickly drawn line
+    let press: { id: number; x: number; y: number } | null = null;
+    const onPointerDown = (e: PointerEvent) => {
+      press = e.isPrimary && e.button === 0 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    };
+    const onPointerCancel = () => {
+      press = null;
+    };
+    const onPointerUp = (e: PointerEvent) => {
+      const from = press;
+      press = null;
+      const { tool } = live.current;
+      if (tool === 'cursor' || !from || from.id !== e.pointerId) return;
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_TOLERANCE_PX) return; // a pan
+      const box = el.getBoundingClientRect();
+      const x = e.clientX - box.left;
+      const y = e.clientY - box.top;
+      if (x > box.width - chart.priceScale('right', 0).width() || y > chart.panes()[0].getHeight()) return;
+      const point = pointAt({ x, y });
+      if (!point) return;
       if (tool === 'hline') {
         live.current.onDraw({ id: newId(), kind: 'hline', price: point.price });
         return;
@@ -210,19 +275,20 @@ export default function StudioChart({
       if (!start) {
         pendingRef.current = point;
         live.current.onPendingChange(point);
+        drawPreview(point);
         return;
       }
+      if (start.time === point.time) return; // a second tap on the same bar: still waiting for the end
       pendingRef.current = null;
       live.current.onPendingChange(null);
-      if (start.time === point.time) return;
       live.current.onDraw({ id: newId(), kind: 'trend', a: start, b: point });
     };
 
     // setData on the preview fires another crosshair move for the same point: draw each point once
     let previewKey = '';
     let previewFrame = 0;
-    const drawPreview = (start: DrawPoint, end: DrawPoint) => {
-      const key = `${start.time}:${start.price}:${end.time}:${end.price.toFixed(4)}`;
+    const drawPreview = (start: DrawPoint, end?: DrawPoint) => {
+      const key = `${start.time}:${start.price}:${end?.time}:${end?.price}`;
       if (key === previewKey) return;
       previewKey = key;
       cancelAnimationFrame(previewFrame);
@@ -232,9 +298,10 @@ export default function StudioChart({
           previewRef.current = chart.addSeries(
             LineSeries,
             {
-              color: STUDIO_PALETTE[live.current.theme].draw,
-              lineWidth: 1,
-              lineStyle: LineStyle.Dashed,
+              color: live.current.drawColor + PREVIEW_ALPHA,
+              lineWidth: 2,
+              pointMarkersVisible: true,
+              pointMarkersRadius: 4,
               priceLineVisible: false,
               lastValueVisible: false,
               crosshairMarkerVisible: false,
@@ -244,20 +311,40 @@ export default function StudioChart({
           );
           seriesRef.current.push(previewRef.current);
         }
-        const points = [start, end].sort((a, b) => a.time - b.time);
+        const points = (end ? [start, end] : [start]).sort((a, b) => a.time - b.time);
         previewRef.current.setData(points.map((p) => ({ time: p.time as UTCTimestamp, value: p.price })));
       });
     };
 
+    let hoverFrame = 0;
+    const moveHoverLine = (at: number | null) => {
+      cancelAnimationFrame(hoverFrame);
+      hoverFrame = requestAnimationFrame(() => {
+        if (at == null || live.current.tool !== 'hline') return removeHoverLine();
+        const line = hoverLineRef.current;
+        if (!line) {
+          hoverLineRef.current =
+            mainRef.current?.createPriceLine({
+              price: at,
+              color: live.current.drawColor + PREVIEW_ALPHA,
+              lineWidth: 2,
+              lineStyle: LineStyle.LargeDashed,
+              axisLabelVisible: false,
+              title: '',
+            }) ?? null;
+        } else if (line.options().price !== at) {
+          line.applyOptions({ price: at });
+        }
+      });
+    };
+
     const onMove = (param: MouseEventParams<Time>) => {
-      // A trend line follows the cursor once its first point is set
+      // A level follows the cursor until it is placed, a trend line once its first point is set
+      const { tool } = live.current;
       const start = pendingRef.current;
-      const main = mainRef.current;
-      if (start && main && param.point && param.time != null && (param.paneIndex ?? 0) === 0) {
-        const at = main.coordinateToPrice(param.point.y);
-        const t = Number(param.time);
-        if (at != null && t !== start.time) drawPreview(start, { time: t, price: at });
-      }
+      const point = tool === 'cursor' || (param.paneIndex ?? 0) !== 0 ? null : pointAt(param.point);
+      if (start && point && point.time !== start.time) drawPreview(start, point);
+      if (tool === 'hline') moveHoverLine(point?.price ?? null);
       if (param.time == null) {
         setHover(null);
         return;
@@ -267,29 +354,36 @@ export default function StudioChart({
       setHover(bar ? { time: t, bar, rsi: barsRef.current.rsi.get(t) ?? null } : null);
     };
 
-    chart.subscribeClick(onClick);
+    el.addEventListener('pointerdown', onPointerDown);
+    el.addEventListener('pointerup', onPointerUp);
+    el.addEventListener('pointercancel', onPointerCancel);
     chart.subscribeCrosshairMove(onMove);
 
-    // Where the RSI pane starts, for its labels
-    const measure = () => {
-      const panes = chart.panes();
-      setRsiTop(panes.length > 1 ? panes[0].getHeight() + 1 : null);
-    };
     const observer = new ResizeObserver(() => requestAnimationFrame(measure));
     observer.observe(el);
 
     return () => {
       cancelAnimationFrame(previewFrame);
+      cancelAnimationFrame(hoverFrame);
       observer.disconnect();
-      chart.unsubscribeClick(onClick);
+      el.removeEventListener('pointerdown', onPointerDown);
+      el.removeEventListener('pointerup', onPointerUp);
+      el.removeEventListener('pointercancel', onPointerCancel);
       chart.unsubscribeCrosshairMove(onMove);
       chart.remove();
       chartRef.current = null;
       mainRef.current = null;
       previewRef.current = null;
+      hoverLineRef.current = null;
       seriesRef.current = [];
     };
   }, []);
+
+  // A dropped or finished tool leaves no preview behind; the drawing area is measured when one starts
+  useEffect(() => {
+    if (tool !== 'hline') removeHoverLine();
+    if (tool !== 'cursor') measure();
+  }, [tool]);
 
   const priceLinesKey = JSON.stringify(priceLines);
   const markersKey = JSON.stringify(markers);
@@ -322,7 +416,8 @@ export default function StudioChart({
     seriesRef.current.forEach((s) => chart.removeSeries(s));
     seriesRef.current = [];
     previewRef.current = null;
-    pendingRef.current = null;
+    hoverLineRef.current = null;
+    drawingRefs.current.clear();
     while (chart.panes().length > 1) chart.removePane(chart.panes().length - 1);
 
     const bars = toSeriesData(candles);
@@ -395,9 +490,11 @@ export default function StudioChart({
     );
 
     // Drawings
-    for (const d of drawings) {
+    for (const [i, d] of drawings.entries()) {
+      const color = DRAW_COLORS[theme][drawColorIndex(d, i)];
       if (d.kind === 'hline') {
-        main.createPriceLine({ price: d.price, color: p.draw, lineWidth: 1, lineStyle: LineStyle.Solid, axisLabelVisible: true, title: '' });
+        const level = main.createPriceLine({ price: d.price, color, lineWidth: 1, lineStyle: LineStyle.LargeDashed, axisLabelVisible: true, title: '' });
+        drawingRefs.current.set(d.id, (stressed) => level.applyOptions({ lineWidth: stressed ? 3 : 1 }));
         continue;
       }
       const ta = snap(times, d.a.time);
@@ -406,7 +503,16 @@ export default function StudioChart({
       const line = add(
         chart.addSeries(
           LineSeries,
-          { color: p.draw, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, autoscaleInfoProvider: () => null },
+          {
+            color,
+            lineWidth: 2,
+            pointMarkersVisible: true, // the two end points
+            pointMarkersRadius: 3,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+            autoscaleInfoProvider: () => null,
+          },
           0
         )
       );
@@ -415,6 +521,30 @@ export default function StudioChart({
         { time: tb, value: d.b.price },
       ].sort((x, y) => x.time - y.time);
       line.setData(points);
+      drawingRefs.current.set(d.id, (stressed) => line.applyOptions({ lineWidth: stressed ? 4 : 2 }));
+    }
+
+    // A refresh of the bars must not lose the first point of a line being drawn
+    const start = pendingRef.current;
+    if (start) {
+      const preview = add(
+        chart.addSeries(
+          LineSeries,
+          {
+            color: live.current.drawColor + PREVIEW_ALPHA,
+            lineWidth: 2,
+            pointMarkersVisible: true,
+            pointMarkersRadius: 4,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+            autoscaleInfoProvider: () => null,
+          },
+          0
+        )
+      );
+      preview.setData([{ time: start.time as UTCTimestamp, value: start.price }]);
+      previewRef.current = preview;
     }
 
     // RSI pane
@@ -471,7 +601,7 @@ export default function StudioChart({
     bars.forEach((b, i) =>
       byTime.set(b.time, { open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume, prevClose: i > 0 ? bars[i - 1].close : null })
     );
-    barsRef.current = { byTime, rsi: rsiByTime };
+    barsRef.current = { times, byTime, rsi: rsiByTime };
 
     // Same view as before the rebuild; one that showed the newest bar follows new bars
     const ts = chart.timeScale();
@@ -485,13 +615,15 @@ export default function StudioChart({
       ts.fitContent();
     }
     builtCountRef.current = bars.length;
-    requestAnimationFrame(() => {
-      const panes = chartRef.current?.panes();
-      if (panes) setRsiTop(panes.length > 1 ? panes[0].getHeight() + 1 : null);
-    });
+    requestAnimationFrame(measure);
     // the *Key strings stand for the arrays' content
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme, daily, candles, overlays, rsiPane, showRsi, showTrend, showVolume, chartType, logScale, showGrid, magnet, priceLinesKey, markersKey, drawingsKey]);
+
+  // Stress the drawing hovered in the list (after the rebuild above, which resets the widths)
+  useEffect(() => {
+    drawingRefs.current.forEach((stress, id) => stress(id === highlightId));
+  }, [highlightId, drawingsKey, candles]);
 
   // Legend: the bar under the cursor, otherwise the newest one
   const last = useMemo<Hover | null>(() => {
@@ -513,6 +645,24 @@ export default function StudioChart({
   return (
     <div className={`relative h-full w-full ${tool === 'cursor' ? '' : 'cursor-crosshair'}`}>
       <div ref={containerRef} className="absolute inset-0" />
+
+      {/* While a tool is on: the price pane is framed, the RSI pane says it takes no drawings */}
+      {tool !== 'cursor' && layout && (
+        <>
+          <div
+            className="pointer-events-none absolute left-0 top-0 z-10 border-2 border-blue-500/60"
+            style={{ height: layout.price, right: layout.axis }}
+          />
+          {layout.rsi != null && (
+            <div
+              className="absolute inset-x-0 z-20 flex cursor-not-allowed items-center justify-center bg-s-bg/75 px-4 text-center text-xs text-s-muted"
+              style={{ top: layout.price + 1, height: layout.rsi }}
+            >
+              Çizimler yalnızca fiyat grafiğine eklenir
+            </div>
+          )}
+        </>
+      )}
 
       {shown && (
         <div className="pointer-events-none absolute left-3 top-2 z-10 flex max-w-[calc(100%-90px)] flex-wrap items-baseline gap-x-3 gap-y-0.5 font-data text-[11px]">
@@ -537,8 +687,8 @@ export default function StudioChart({
         </div>
       )}
 
-      {showRsi && rsiTop != null && rsiPane?.rsi?.length ? (
-        <div className="pointer-events-none absolute left-3 z-10 flex flex-wrap items-center gap-x-3 font-data text-[11px]" style={{ top: rsiTop + 6 }}>
+      {showRsi && layout?.rsi != null && rsiPane?.rsi?.length ? (
+        <div className="pointer-events-none absolute left-3 z-10 flex max-w-[calc(100%-90px)] flex-wrap items-center gap-x-3 font-data text-[11px]" style={{ top: layout.price + 7 }}>
           <span style={{ color: p.rsi }}>
             RSI (14){shown?.rsi != null ? ` ${shown.rsi.toLocaleString('tr-TR', { maximumFractionDigits: 2 })}` : ''}
           </span>

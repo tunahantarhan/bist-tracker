@@ -61,11 +61,12 @@ export default function SymbolPicker({ symbol, name, onPick }: { symbol: string;
         type="button"
         onClick={() => (open ? setOpen(false) : show())}
         title="Hisse değiştir (/)"
-        className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-s-hover"
+        className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md border border-s-line px-2.5 py-1 transition-colors hover:border-s-faint hover:bg-s-hover"
       >
+        <Search className="h-3.5 w-3.5 shrink-0 text-s-muted" />
         <span className="font-data text-base font-bold tracking-tight text-s-strong">{symbol}</span>
         {name && name !== symbol && <span className="hidden max-w-[220px] truncate text-xs text-s-muted xl:inline">{name}</span>}
-        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-s-faint" />
+        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-s-muted" />
       </button>
 
       {open && (
