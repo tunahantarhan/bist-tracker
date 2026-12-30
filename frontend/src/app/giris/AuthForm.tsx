@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowRight, Lock, Mail, MailCheck, User } from 'lucide-react';
+import { Lock, Mail, MailCheck, User } from 'lucide-react';
 import { ApiError, login, register } from '@/services/api';
 import { getAccessToken, safeNextPath, saveSession } from '@/lib/auth';
 import { Field, FormAlert, PasswordField, PasswordStrength, SubmitButton, passwordPolicyError } from '@/components/auth/fields';
@@ -118,7 +118,7 @@ export default function AuthForm() {
           }}
           className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-300 hover:text-white"
         >
-          Giriş ekranına dön <ArrowRight className="h-4 w-4" />
+          Giriş ekranına dön
         </button>
       </div>
     );
@@ -253,7 +253,6 @@ export default function AuthForm() {
 
         <SubmitButton loading={loading}>
           {isLogin ? 'Giriş Yap' : 'Hesabımı Oluştur'}
-          {!loading && <ArrowRight className="h-4 w-4" />}
         </SubmitButton>
       </form>
     </div>

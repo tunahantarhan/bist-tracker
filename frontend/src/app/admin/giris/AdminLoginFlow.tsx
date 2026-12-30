@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { QRCodeSVG } from 'qrcode.react';
-import { ArrowLeft, ArrowRight, Check, Copy, Lock, Mail, ShieldCheck, Smartphone, Timer } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Lock, Mail, ShieldCheck, Smartphone, Timer } from 'lucide-react';
 import { ApiError, adminLogin, adminVerifyTotp, type AdminLoginResponse } from '@/services/api';
 import { isAdminSession, safeNextPath, saveSession } from '@/lib/auth';
 import { Field, FormAlert, PasswordField, SubmitButton } from '@/components/auth/fields';
@@ -161,7 +161,7 @@ export default function AdminLoginFlow() {
             error={fieldErrors.password}
           />
           <SubmitButton loading={loading} tone="emerald">
-            Devam et {!loading && <ArrowRight className="h-4 w-4" />}
+            Devam et
           </SubmitButton>
         </form>
 

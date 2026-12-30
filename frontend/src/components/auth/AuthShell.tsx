@@ -6,7 +6,7 @@ import { BRAND } from '@/lib/brand';
 type Variant = 'user' | 'admin';
 
 const USER_POINTS = [
-  { icon: Radar, title: 'Sürekli tarama', text: 'Seçili BIST hisseleri seans boyunca her 5 dakikada yeniden değerlendirilir.' },
+  { icon: Radar, title: 'Sürekli tarama', text: 'BIST hisseleri seans boyunca her 5 dakikada yeniden değerlendirilir.' },
   { icon: Sigma, title: 'Deterministik skor', text: 'Aynı veri her zaman aynı 0–100 skoru verir. Tahmin yok, kural var.' },
   { icon: BellRing, title: 'Anlık bildirim', text: 'Ana filtreyi geçen hisseler için uygulama içi ve e-posta bildirimi.' },
 ];
@@ -45,11 +45,6 @@ export default function AuthShell({ variant = 'user', children }: { variant?: Va
             WebkitMaskImage: 'radial-gradient(ellipse at 30% 40%, black 20%, transparent 75%)',
           }}
         />
-        <div
-          className={`pointer-events-none absolute -left-1/3 -top-1/3 h-full w-full rounded-full blur-[120px] ${
-            isAdmin ? 'bg-emerald-600/10' : 'bg-blue-600/10'
-          }`}
-        />
 
         <div className="relative z-10">
           <BrandLogo suffix={isAdmin ? 'Yönetim Konsolu' : BRAND.tagline} />
@@ -63,7 +58,7 @@ export default function AuthShell({ variant = 'user', children }: { variant?: Va
             ) : (
               <h1 className="text-4xl font-bold leading-tight text-slate-100">
                 Duygusal kararları bırakın, <br />
-                <span className="bg-gradient-to-r from-blue-400 to-emerald-400 bg-clip-text text-transparent">matematiğe güvenin.</span>
+                matematiğe güvenin.
               </h1>
             )}
             <p className="leading-relaxed text-slate-400">

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { ArrowRight, CheckCircle2, Lock, ShieldX } from 'lucide-react';
+import { CheckCircle2, Lock, ShieldX } from 'lucide-react';
 import { ApiError, resetPassword } from '@/services/api';
 import { clearSession } from '@/lib/auth';
 import { FormAlert, PasswordField, PasswordStrength, SubmitButton, passwordPolicyError } from '@/components/auth/fields';
@@ -60,7 +60,7 @@ export default function ResetPasswordForm() {
           href="/sifremi-unuttum"
           className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-500"
         >
-          Yeni bağlantı iste <ArrowRight className="h-4 w-4" />
+          Yeni bağlantı iste
         </Link>
       </div>
     );
@@ -82,7 +82,7 @@ export default function ResetPasswordForm() {
           href="/giris"
           className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-500"
         >
-          Giriş yap <ArrowRight className="h-4 w-4" />
+          Giriş yap
         </Link>
       </div>
     );

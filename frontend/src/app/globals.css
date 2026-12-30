@@ -282,28 +282,3 @@
 .studio[data-theme='light'] ::-webkit-scrollbar-thumb {
   background: #c5cfdc;
 }
-
-/* "Grafiği İncele": a slow, faint glow so the entry point is noticed without blinking */
-@keyframes studio-cta-breathe {
-  0%, 100% { opacity: 0; }
-  50% { opacity: 1; }
-}
-.studio-cta::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  box-shadow: 0 0 0 1px rgb(52 211 153 / 0.35), 0 0 18px rgb(52 211 153 / 0.18);
-  pointer-events: none;
-  animation: studio-cta-breathe 3.6s ease-in-out infinite;
-}
-.studio-cta:hover::after,
-.studio-cta:focus-visible::after {
-  animation: none;
-  opacity: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-  .studio-cta::after {
-    animation: none;
-  }
-}

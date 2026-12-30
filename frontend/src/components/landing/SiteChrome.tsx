@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import { BrandLogo } from '@/components/brand/BrandMark';
 import { BRAND } from '@/lib/brand';
 
@@ -28,9 +28,9 @@ export function SiteHeader() {
           </Link>
           <Link
             href="/giris?mod=kayit"
-            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white shadow-[0_0_12px_rgba(37,99,235,0.3)] transition-colors hover:bg-blue-500"
+            className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-blue-500"
           >
-            Kayıt ol <ArrowRight className="hidden h-4 w-4 sm:block" />
+            Kayıt ol
           </Link>
         </div>
       </div>

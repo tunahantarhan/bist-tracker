@@ -117,8 +117,8 @@ export function SubmitButton({
 }: React.ButtonHTMLAttributes<HTMLButtonElement> & { loading?: boolean; tone?: 'blue' | 'emerald' }) {
   const toneClass =
     tone === 'emerald'
-      ? 'bg-emerald-600 hover:bg-emerald-500 shadow-[0_0_14px_rgba(16,185,129,0.25)]'
-      : 'bg-blue-600 hover:bg-blue-500 shadow-[0_0_14px_rgba(37,99,235,0.3)]';
+      ? 'bg-emerald-600 hover:bg-emerald-500'
+      : 'bg-blue-600 hover:bg-blue-500';
   return (
     <button
       type="submit"
