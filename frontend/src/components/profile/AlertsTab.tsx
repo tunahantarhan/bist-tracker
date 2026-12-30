@@ -145,7 +145,7 @@ export default function AlertsTab({
       <PanelHeader
         icon={Bell}
         title="Alarmlarım"
-        subtitle="Koşul sağlandığında bildirim zili ve e-posta ile haber verilir (seans saatlerinde)"
+        subtitle="Koşul sağlanınca seans içinde bildirim ve e-posta gelir"
         accent="blue"
         count={alerts.length}
       />
@@ -162,7 +162,7 @@ export default function AlertsTab({
       ) : (
         <>
           <div className="flex flex-col gap-3 border-b border-slate-800/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="w-full sm:w-[400px]">
+            <div className="w-full sm:w-[360px]">
               <Segmented
                 label="Durum"
                 value={view}
@@ -170,7 +170,7 @@ export default function AlertsTab({
                 options={[
                   { value: 'all', label: `Tümü ${alerts.length}` },
                   { value: 'active', label: `Aktif ${active}` },
-                  { value: 'paused', label: `Duraklatılan ${alerts.length - active}` },
+                  { value: 'paused', label: `Duran ${alerts.length - active}` },
                 ]}
               />
             </div>

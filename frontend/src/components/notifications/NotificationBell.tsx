@@ -392,7 +392,7 @@ export default function NotificationBell() {
                               <span className="font-data text-[10px] text-slate-500" title={new Date(n.created_at).toLocaleString('tr-TR')}>
                                 {clockOf(n.created_at)} · {relativeTime(n.created_at)}
                               </span>
-                              <div className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                              <div className="flex items-center gap-0.5 opacity-100 transition-opacity sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 pointer-coarse:opacity-100!">
                                 {unread && (
                                   <button
                                     type="button"

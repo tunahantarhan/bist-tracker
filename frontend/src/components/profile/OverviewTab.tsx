@@ -4,6 +4,7 @@ import { ArrowRight, BellRing, Check, Compass, Filter, Star, X } from 'lucide-re
 import type { AppNotification, StockOverviewItem } from '@/services/api';
 import { EmptyRow, Panel, PanelHeader, formatPct, formatPrice } from '@/components/dashboard/Panel';
 import { getScoreTier } from '@/components/ui/ScoreGauge';
+import FadeText from '@/components/ui/FadeText';
 import { formatScore } from '@/lib/score';
 import { NOTIFICATION_TONE, summarizeNotification } from '@/lib/notificationSummary';
 
@@ -112,10 +113,10 @@ function ScoreMap({ items, active, onHover }: { items: Scored[]; active: string 
   return (
     <div className="border-b border-slate-800/80 px-4 pb-4 pt-3.5">
       <div className="mb-2 flex items-baseline justify-between gap-3 text-xs text-slate-400">
-        <span className="font-data font-semibold text-slate-300">Skor Haritası</span>
+        <span className="whitespace-nowrap font-data font-semibold text-slate-300">Skor Haritası</span>
         <span className="font-data text-[11px]">
           ortalama {formatScore(average)}
-          {hidden > 0 && <span className="text-slate-500"> · {hidden} etiket gizli, üstüne gel</span>}
+          {hidden > 0 && <span className="text-slate-500 max-sm:hidden pointer-coarse:hidden"> · {hidden} etiket gizli, üstüne gel</span>}
         </span>
       </div>
 
@@ -307,10 +308,10 @@ export function WatchlistPanel({
                 >
                   <Link
                     href={`/detay/${symbol}`}
-                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 pr-10 hover:bg-slate-800/25 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_auto]"
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-3 pl-4 pr-11 hover:bg-slate-800/25 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,0.9fr)_minmax(0,1.1fr)_auto]"
                   >
-                    <span className="min-w-0">
-                      <span className="flex items-center gap-1.5 font-data text-sm font-semibold text-slate-100">
+                    <span className="min-w-0 max-sm:col-start-1 max-sm:row-start-1">
+                      <span className="flex items-center gap-1.5 font-data text-sm max-sm:text-[15px] font-semibold text-slate-100">
                         {symbol}
                         {item?.has_primary_filter && item.primary_filter_passed && (
                           <span
@@ -321,7 +322,7 @@ export function WatchlistPanel({
                           </span>
                         )}
                       </span>
-                      <span className="block truncate text-[11px] text-slate-500">{item?.name ?? 'Tarama verisi yok'}</span>
+                      <FadeText className="text-[11px] text-slate-500 max-sm:text-xs">{item?.name ?? 'Tarama verisi yok'}</FadeText>
                     </span>
 
                     <span className="hidden sm:block">
@@ -337,7 +338,7 @@ export function WatchlistPanel({
                       )}
                     </span>
 
-                    <span className="col-span-2 row-start-2 flex items-center gap-3 sm:col-span-1 sm:row-start-auto">
+                    <span className="flex items-center gap-3 max-sm:col-span-2 max-sm:row-start-2">
                       <span className="min-w-0 flex-1">
                         <Sparkline closes={series} />
                       </span>
@@ -351,7 +352,7 @@ export function WatchlistPanel({
                       </span>
                     </span>
 
-                    <span className="row-start-1 sm:row-start-auto">
+                    <span className="max-sm:col-start-2 max-sm:row-start-1">
                       {item ? <ScoreRing score={item.score} /> : <span className="font-data text-[11px] text-slate-600">--</span>}
                     </span>
                   </Link>
@@ -360,7 +361,7 @@ export function WatchlistPanel({
                     onClick={() => onRemove(symbol)}
                     aria-label={`${symbol} takipten çıkar`}
                     title="Takipten çıkar"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-slate-600 opacity-100 transition-all hover:bg-rose-500/10 hover:text-rose-400 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1 text-slate-600 opacity-100 transition-all hover:bg-rose-500/10 hover:text-rose-400 md:opacity-0 md:group-hover:opacity-100 md:focus-visible:opacity-100 pointer-coarse:opacity-100!"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -400,7 +401,7 @@ export function GettingStarted({
       <PanelHeader
         icon={complete ? Check : Compass}
         title="Hesap Kurulumu"
-        subtitle={complete ? 'Tüm adımlar tamamlandı' : 'Hesabından en iyi şekilde yararlan'}
+        subtitle={complete ? 'Tüm adımlar tamamlandı' : undefined}
         accent={complete ? 'emerald' : 'blue'}
       />
       <div className="px-4 pt-4">
@@ -584,7 +585,7 @@ export function RecentNotifications({
                     {n.symbol && <span className={`font-data font-semibold ${n.is_read ? 'text-slate-300' : 'text-white'}`}>{n.symbol} </span>}
                     {summary.title && <span className={tone.text}>{summary.title}</span>}
                   </span>
-                  <span className={`mt-0.5 block text-xs ${summary.kind === 'other' ? 'line-clamp-2' : 'truncate'} text-slate-500`} title={n.message}>
+                  <span className={`mt-0.5 text-xs ${summary.kind === 'other' ? 'line-clamp-2' : 'block truncate'} text-slate-500`} title={n.message}>
                     {summary.detail}
                   </span>
                 </span>

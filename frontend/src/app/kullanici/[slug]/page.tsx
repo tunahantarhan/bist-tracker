@@ -280,7 +280,7 @@ function ProfileConsole() {
           <>
             <ProfileHero profile={profile} stats={stats} onNavigate={navigate} />
 
-            <div role="tablist" aria-label="Profil bölümleri" className="scrollbar-hide -mx-4 flex gap-1 overflow-x-auto border-b border-slate-800/80 px-4 md:mx-0 md:px-0">
+            <div role="tablist" aria-label="Profil bölümleri" className="flex border-b border-slate-800/80 max-sm:justify-between sm:gap-1">
               {TABS.map((t) => {
                 const active = tab === t.key;
                 const badge = t.key === 'alarmlar' ? stats.totalAlerts : t.key === 'bildirimler' ? stats.unread : 0;
@@ -291,11 +291,11 @@ function ProfileConsole() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => navigate(t.key)}
-                    className={`relative inline-flex shrink-0 cursor-pointer items-center gap-2 px-2.5 py-3 sm:px-3.5 text-sm transition-colors ${
+                    className={`relative inline-flex shrink-0 cursor-pointer items-center gap-2 px-3.5 py-3 text-sm max-sm:gap-1.5 max-sm:px-2 max-sm:text-[13px] transition-colors ${
                       active ? 'text-white' : 'text-slate-500 hover:text-slate-200'
                     }`}
                   >
-                    <t.icon className={`h-4 w-4 ${active ? 'text-blue-400' : ''}`} />
+                    <t.icon className={`h-4 w-4 max-sm:hidden ${active ? 'text-blue-400' : ''}`} />
                     {t.short ? (
                       <>
                         <span className="sm:hidden">{t.short}</span>
@@ -327,7 +327,7 @@ function ProfileConsole() {
                   <div className="min-w-0">
                     <WatchlistPanel symbols={watchlist} market={market} closes={closes} onRemove={(s) => toggleWatch(s, true)} />
                   </div>
-                  <div className="min-w-0 space-y-5">
+                  <div className="grid min-w-0 content-start items-start gap-5 md:max-xl:grid-cols-2">
                     <GettingStarted steps={steps} />
                     <RecentNotifications items={notifications} onShowAll={() => navigate('bildirimler')} onRead={readNotification} />
                   </div>

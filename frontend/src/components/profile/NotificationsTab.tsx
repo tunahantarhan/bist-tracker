@@ -93,24 +93,26 @@ export default function NotificationsTab({
                     {g.items.map((n) => (
                       <li
                         key={n.id}
-                        className={`group flex items-start gap-3 border-l-2 px-4 py-3 transition-colors hover:bg-slate-800/25 ${
+                        className={`group relative flex items-start gap-3 border-l-2 px-4 py-3 transition-colors hover:bg-slate-800/25 ${
                           n.is_read ? 'border-l-transparent' : 'border-l-blue-500 bg-blue-500/[0.03]'
                         }`}
                       >
-                        <span className="w-11 shrink-0 pt-0.5 font-data text-[11px] text-slate-500">{timeOf(n.created_at)}</span>
+                        <span className="w-11 shrink-0 pt-0.5 max-sm:hidden font-data text-[11px] text-slate-500">{timeOf(n.created_at)}</span>
                         <div className="min-w-0 flex-1">
+                          {/* Phones: symbol, time and actions share the first line, so the message gets the full width */}
+                          <span className="float-right pr-16 pt-0.5 font-data text-[11px] text-slate-500 sm:hidden">{timeOf(n.created_at)}</span>
                           {n.symbol && (
                             <Link
                               href={`/detay/${n.symbol}`}
                               onClick={() => !n.is_read && onRead(n)}
-                              className="mb-1 inline-block rounded border border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-data text-[10px] font-semibold text-slate-200 hover:border-blue-500/50 hover:text-blue-300"
+                              className="mb-1 inline-block rounded border max-sm:mb-1.5 border-slate-700 bg-slate-800/70 px-1.5 py-0.5 font-data text-[10px] font-semibold text-slate-200 hover:border-blue-500/50 hover:text-blue-300"
                             >
                               {n.symbol}
                             </Link>
                           )}
-                          <p className={`text-xs leading-relaxed ${n.is_read ? 'text-slate-400' : 'text-slate-200'}`}>{n.message}</p>
+                          <p className={`clear-both text-xs leading-relaxed max-sm:text-[13px] ${n.is_read ? 'text-slate-400' : 'text-slate-200'}`}>{n.message}</p>
                         </div>
-                        <div className="flex shrink-0 items-center gap-0.5 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100">
+                        <div className="flex shrink-0 items-center gap-0.5 max-sm:absolute max-sm:right-2.5 max-sm:top-2 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:focus-within:opacity-100 pointer-coarse:opacity-100!">
                           {!n.is_read && (
                             <button
                               type="button"
